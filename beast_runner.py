@@ -30,7 +30,7 @@ def run(tasks):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--self-test", action="store_true")
-    parser.add_argument("--tasks", default='[{"id":"health","kind":"health"}]')
+    parser.add_argument("--tasks", default='[{"id":"worker-1","kind":"health"},{"id":"worker-2","kind":"health"},{"id":"worker-3","kind":"health"},{"id":"worker-4","kind":"health"},{"id":"worker-5","kind":"health"}]')
     args = parser.parse_args()
     if args.self_test:
         results = run([{"kind":"health"},{"kind":"sum","values":[2,3]},{"kind":"invalid"}])
