@@ -27,6 +27,30 @@ def gemini(task):
         with urllib.request.urlopen(req, timeout=45) as response:
             data = json.load(response)
     except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            # Discover supported models without generating tokens or changing billing.
+            available = []
+            page = ""
+            try:
+                for _ in range(10):
+                    url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100"
+                    if page:
+                        from urllib.parse import quote
+                        url += "&pageToken=" + quote(page, safe="")
+                    listing = urllib.request.Request(url, headers={"x-goog-api-key": key})
+                    with urllib.request.urlopen(listing, timeout=15) as response:
+                        catalog = json.load(response)
+                    available.extend(m["name"] for m in catalog.get("models", [])
+                                     if "generateContent" in m.get("supportedGenerationMethods", [])
+                                     and re.fullmatch(r"models/[a-zA-Z0-9._-]+", m.get("name", "")))
+                    page = catalog.get("nextPageToken", "")
+                    if not page:
+                        break
+            except (urllib.error.URLError, ValueError, KeyError):
+                raise ValueError("Gemini model unavailable; model discovery failed") from None
+            raise ValueError("Gemini model unavailable: " + model +
+                             "; supported models (verify free-tier eligibility before selection): " +
+                             ", ".join(available[:100])) from None
         raise ValueError("Gemini HTTP status "+str(exc.code)) from None
     except urllib.error.URLError:
         raise ValueError("Gemini network failure") from None
