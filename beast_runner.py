@@ -4,12 +4,47 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+import os
+import re
+import urllib.request
+import urllib.error
+
+def gemini(task):
+    key = os.environ.get("GEMINI_API_KEY")
+    model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    prompt = task.get("prompt")
+    if not key:
+        raise ValueError("GEMINI_API_KEY missing")
+    if os.environ.get("BEAST_GEMINI_ENABLED") != "1":
+        raise ValueError("Gemini disabled; enable only with verified free-tier quota")
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
+        raise ValueError("Invalid prompt")
+    if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
+        raise ValueError("Invalid model")
+    payload = {"contents":[{"parts":[{"text":prompt}]}], "generationConfig":{"maxOutputTokens":512}}
+    req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent", data=json.dumps(payload).encode(), headers={"Content-Type":"application/json","x-goog-api-key":key})
+    try:
+        with urllib.request.urlopen(req, timeout=45) as response:
+            data = json.load(response)
+    except urllib.error.HTTPError as exc:
+        raise ValueError("Gemini HTTP status "+str(exc.code)) from None
+    except urllib.error.URLError:
+        raise ValueError("Gemini network failure") from None
+    candidates = data.get("candidates", [])
+    parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+    answer = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+    if not answer.strip():
+        raise ValueError("Gemini returned no text")
+    return {"model":model,"text":answer}
+
 def execute(task):
     start = time.monotonic()
     try:
         kind = task["kind"]
         if kind == "health":
             result = {"healthy": True}
+        elif kind == "gemini":
+            result = gemini(task)
         elif kind == "sum":
             values = task["values"]
             if not isinstance(values, list) or len(values) > 10000 or any(type(v) not in (int, float) for v in values):
