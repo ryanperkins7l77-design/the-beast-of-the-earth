@@ -1,0 +1,24 @@
+name: Gemini live smoke test
+on:
+  workflow_dispatch:
+    inputs:
+      free_tier_confirmed:
+        description: Confirm Gemini API key uses free-tier quota
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: inputs.free_tier_confirmed == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Execute actual Gemini assignment
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          BEAST_GEMINI_ENABLED: '1'
+        run: |
+          python3 beast_runner.py --tasks '[{"id":"gemini-smoke","kind":"gemini","prompt":"What is 17 plus 25? Reply with the number only."}]'
