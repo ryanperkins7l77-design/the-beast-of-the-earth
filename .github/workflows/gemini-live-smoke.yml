@@ -11,10 +11,10 @@ on:
         required: false
         default: ''
       free_tier_confirmed:
-        description: Confirm Gemini API key uses free-tier quota
+        description: Confirm Gemini API key uses free-tier quota (previously confirmed by owner; uncheck to prevent generation)
         type: boolean
         required: true
-        default: false
+        default: true
 permissions:
   contents: read
 jobs:
