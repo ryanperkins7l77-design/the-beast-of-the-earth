@@ -66,3 +66,23 @@ class Queue:
                 self.finish(job_id, token, result)
         with ThreadPoolExecutor(max_workers=5) as pool:
             list(pool.map(lambda _: worker(), range(5)))
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="Run the durable Beast task queue")
+    parser.add_argument("--db", required=True, help="Persistent local SQLite database path")
+    parser.add_argument("--tasks", default="[]", help="JSON array of authorized tasks")
+    args = parser.parse_args()
+    tasks = json.loads(args.tasks)
+    if not isinstance(tasks, list) or len(tasks) > 100:
+        parser.error("Expected up to 100 tasks")
+    queue = Queue(args.db)
+    for task in tasks:
+        queue.submit(task)
+    queue.drain()
+    with queue.transaction() as db:
+        rows = db.execute("SELECT id,state,result FROM jobs ORDER BY rowid").fetchall()
+    print(json.dumps([{"id": job, "state": state, "result": json.loads(result) if result else None}
+                      for job, state, result in rows], indent=2))
+    raise SystemExit(0 if all(state == "done" for _, state, _ in rows) else 1)
