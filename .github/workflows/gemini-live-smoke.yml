@@ -5,6 +5,11 @@ on:
       - .github/workflows/gemini-live-smoke.yml
   workflow_dispatch:
     inputs:
+      prompt:
+        description: Optional custom Gemini prompt (leave blank for smoke test)
+        type: string
+        required: false
+        default: ''
       free_tier_confirmed:
         description: Confirm Gemini API key uses free-tier quota
         type: boolean
@@ -47,7 +52,9 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           BEAST_GEMINI_ENABLED: '1'
           GEMINI_MODEL: gemini-3.5-flash-lite
+          CUSTOM_PROMPT: ${{ inputs.prompt }}
         run: |
           set -o pipefail
-          python3 beast_runner.py --tasks '[{"id":"gemini-smoke","kind":"gemini","prompt":"What is 17 plus 25? Reply with the number only."}]' | tee /tmp/gemini-result.json
-          python3 -c 'import json; r=json.load(open("/tmp/gemini-result.json"))[0]; assert r["ok"] and r["result"]["text"].strip()=="42", "Unexpected live response"'
+          TASKS=$(python3 -c 'import os,json; print(json.dumps([dict(id="gemini-smoke",kind="gemini",prompt=os.environ.get("CUSTOM_PROMPT") or "What is 17 plus 25? Reply with the number only.")]))')
+          python3 beast_runner.py --tasks "$TASKS" | tee /tmp/gemini-result.json
+          python3 -c 'import os,json; r=json.load(open("/tmp/gemini-result.json"))[0]; assert r["ok"] and r["result"]["text"].strip(), "Missing live response"; assert os.environ.get("CUSTOM_PROMPT") or r["result"]["text"].strip()=="42", "Unexpected smoke response"'
