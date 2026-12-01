@@ -18,6 +18,12 @@ class handler(BaseHTTPRequestHandler):
         self.reply(status, "application/json", json.dumps({"ok": False, "error": message}))
 
     def do_GET(self):
+        if os.getenv("VERCEL_ENV") == "production":
+            self.send_response(307)
+            self.send_header("Location", "https://the-beast-of-the-earth-ju0v4rfbx-ryanperkins7l77-8810.vercel.app/")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return
         self.reply(200, "text/html; charset=utf-8", PAGE)
 
     def do_POST(self):
