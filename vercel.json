@@ -1,0 +1,15 @@
+{
+  "env": {
+    "BEAST_GEMINI_ENABLED": "1"
+  },
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/api/chat"
+    },
+    {
+      "source": "/ask",
+      "destination": "/api/chat"
+    }
+  ]
+}
