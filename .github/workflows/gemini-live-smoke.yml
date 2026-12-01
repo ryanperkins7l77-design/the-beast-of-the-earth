@@ -1,5 +1,8 @@
 name: Gemini live smoke test
 on:
+  push:
+    paths:
+      - .github/workflows/gemini-live-smoke.yml
   workflow_dispatch:
     inputs:
       free_tier_confirmed:
@@ -11,12 +14,35 @@ permissions:
   contents: read
 jobs:
   smoke:
-    if: inputs.free_tier_confirmed == true
+    if: github.event_name == 'push' || inputs.free_tier_confirmed == true
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
+      - name: Discover available Gemini models (no generation)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.parse
+          key = os.environ['GEMINI_API_KEY']
+          assert key, 'Missing Gemini key'
+          page = ''
+          for _ in range(10):
+              url = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100'
+              if page:
+                  url += '&pageToken=' + urllib.parse.quote(page, safe='')
+              with urllib.request.urlopen(urllib.request.Request(url, headers={'x-goog-api-key': key}), timeout=20) as response:
+                  data = json.load(response)
+              for model in data.get('models', []):
+                  if 'generateContent' in model.get('supportedGenerationMethods', []):
+                      print(model['name'])
+              page = data.get('nextPageToken', '')
+              if not page:
+                  break
+          PY
       - name: Execute actual Gemini assignment
+        if: github.event_name == 'workflow_dispatch' && inputs.free_tier_confirmed == true
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           BEAST_GEMINI_ENABLED: '1'
