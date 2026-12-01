@@ -42,11 +42,11 @@ jobs:
                   break
           PY
       - name: Execute actual Gemini assignment
-        if: (github.event_name == 'push' && github.event.head_commit.message == 'Run authorized free-tier Gemini error-detail verification') || (github.event_name == 'workflow_dispatch' && inputs.free_tier_confirmed == true)
+        if: (github.event_name == 'push' && github.event.head_commit.message == 'Verify authorized Gemini 3.5 Flash-Lite live execution') || (github.event_name == 'workflow_dispatch' && inputs.free_tier_confirmed == true)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           BEAST_GEMINI_ENABLED: '1'
-          GEMINI_MODEL: gemini-2.5-flash-lite
+          GEMINI_MODEL: gemini-3.5-flash-lite
         run: |
           set -o pipefail
           python3 beast_runner.py --tasks '[{"id":"gemini-smoke","kind":"gemini","prompt":"What is 17 plus 25? Reply with the number only."}]' | tee /tmp/gemini-result.json
