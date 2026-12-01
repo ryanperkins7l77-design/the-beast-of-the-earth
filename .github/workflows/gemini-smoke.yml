@@ -1,0 +1,27 @@
+name: Gemini live test
+on:
+  workflow_dispatch:
+    inputs:
+      free_tier_confirmed:
+        description: Confirm Gemini project uses free-tier quota only
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: inputs.free_tier_confirmed
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python beast_runner.py --self-test
+      - name: Execute live Gemini task
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          BEAST_GEMINI_ENABLED: '1'
+        run: python beast_runner.py --tasks '[{"id":"gemini-smoke","kind":"gemini","prompt":"Reply with the word READY."}]'
