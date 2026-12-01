@@ -27,6 +27,12 @@ def gemini(task):
         with urllib.request.urlopen(req, timeout=45) as response:
             data = json.load(response)
     except urllib.error.HTTPError as exc:
+        try:
+            detail = json.loads(exc.read(16384)).get('error', {})
+            message = str(detail.get('message', '')).replace(key, '[redacted]')
+            message = re.sub(r'AIza[0-9A-Za-z_-]+', '[redacted]', message)[:1000]
+        except (ValueError, TypeError, AttributeError):
+            message = 'No structured error detail'
         if exc.code == 404:
             # Discover supported models without generating tokens or changing billing.
             available = []
@@ -49,9 +55,9 @@ def gemini(task):
             except (urllib.error.URLError, ValueError, KeyError):
                 raise ValueError("Gemini model unavailable; model discovery failed") from None
             raise ValueError("Gemini model unavailable: " + model +
-                             "; supported models (verify free-tier eligibility before selection): " +
+                             "; Google error: " + message + "; supported models (verify free-tier eligibility before selection): " +
                              ", ".join(available[:100])) from None
-        raise ValueError("Gemini HTTP status "+str(exc.code)) from None
+        raise ValueError("Gemini HTTP status "+str(exc.code)+": "+message) from None
     except urllib.error.URLError:
         raise ValueError("Gemini network failure") from None
     candidates = data.get("candidates", [])
