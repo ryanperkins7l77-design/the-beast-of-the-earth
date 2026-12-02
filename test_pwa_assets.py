@@ -26,6 +26,11 @@ class PWATests(unittest.TestCase):
     def test_ui_wiring(self):
         for marker in ('rel="manifest"', 'beforeinstallprompt', 'serviceWorker.register', 'id="clear"', 'id="voice"'):
             self.assertIn(marker,PAGE)
+    def test_attachment_wiring(self):
+        for marker in ('id="attach"', 'id="file"', 'id="removeAttachment"', 'picker.onchange', 'file.text()', 'handoffText(content)', 'content.length>16000', 'prompt.length>20000', 'JSON.stringify({prompt,mode})', 'clearAttachment();q.value'):
+            self.assertIn(marker, PAGE)
+        self.assertNotIn("confirm(", PAGE)
+        self.assertNotIn("innerHTML", PAGE)
     def test_unknown_asset(self):
         self.assertIsNone(asset("invalid"))
 if __name__ == "__main__":
