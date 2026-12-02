@@ -54,6 +54,26 @@ class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if os.getenv("VERCEL_ENV") != "preview":
             return self.result(403, {"error":"Use the protected Beast preview"})
+        if self.path.split("?", 1)[-1] == "health=1":
+            conf = credentials()
+            if not conf:
+                return self.result(503, {"ok":False,"relay":"configuration missing"})
+            url, key = conf
+            probe = {"p_action":"read","p_id":str(uuid.uuid4()),"p_hash":hashlib.sha256(os.urandom(32)).hexdigest(),"p_payload":{}}
+            request = Request(url + "/functions/v1/beast-messaging-bridge", data=json.dumps(probe).encode(), headers={"x-beast-relay-key":key,"Content-Type":"application/json"}, method="POST")
+            try:
+                with urlopen(request, timeout=12):
+                    return self.result(502, {"ok":False,"relay":"unexpected authorization result"})
+            except HTTPError as error:
+                try:
+                    body = json.loads(error.read(4096))
+                except (ValueError, OSError):
+                    body = {}
+                if error.code == 403 and body.get("error") == "Relay rejected operation":
+                    return self.result(200, {"ok":True,"relay":"bridge reached; unknown conversation denied"})
+                return self.result(503, {"ok":False,"relay":"bridge probe failed"})
+            except (URLError, TimeoutError, ValueError):
+                return self.result(503, {"ok":False,"relay":"unreachable"})
         self.reply(200, "text/html; charset=utf-8", PAGE)
 
     def do_POST(self):
