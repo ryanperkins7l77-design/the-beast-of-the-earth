@@ -36,6 +36,8 @@ class handler(BaseHTTPRequestHandler):
             if not 0 < size <= 100000:
                 raise ValueError
             payload = json.loads(self.rfile.read(size))
+            if not isinstance(payload, dict):
+                raise ValueError
             prompt = payload["prompt"]
             mode = payload.get("mode", "gemini")
             if mode not in ("gemini", "free_pool"):
