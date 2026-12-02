@@ -12,7 +12,7 @@ from private_messages import PAGE
 ACTIONS = {"create", "accept", "decline", "read", "send", "revoke"}
 def credentials():
     url = os.getenv("BEAST_MESSAGES_SUPABASE_URL", "").rstrip("/")
-    key = os.getenv("BEAST_MESSAGES_SERVICE_KEY", "")
+    key = os.getenv("BEAST_MESSAGES_BRIDGE_KEY", "")
     return (url, key) if re.fullmatch(r"https://[a-z0-9]+\.supabase\.co", url) and key else None
 
 def hash_token(value):
@@ -70,7 +70,7 @@ class handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, AttributeError):
             return self.result(400, {"error":"Invalid request"})
         url, key = conf
-        request = Request(url + "/rest/v1/rpc/beast_relay", data=json.dumps(data).encode(), headers={"apikey":key,"Authorization":"Bearer "+key,"Content-Type":"application/json"}, method="POST")
+        request = Request(url + "/functions/v1/beast-messaging-bridge", data=json.dumps(data).encode(), headers={"x-beast-relay-key":key,"Content-Type":"application/json"}, method="POST")
         try:
             with urlopen(request, timeout=12) as response:
                 result = json.loads(response.read(12000000))
