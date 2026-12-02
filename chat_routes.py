@@ -21,6 +21,7 @@ def capabilities():
         "gemini_configured": google,
         "gemma_models": list(GEMMA_FREE_MODELS) if google else [],
         "openrouter_configured": pool,
+        "auto_free_configured": pool or google,
         "openrouter_models": models,
         "openrouter_catalog_error": error,
         "direct_configured_unverified": direct,
@@ -34,7 +35,7 @@ def parse_task(payload):
     mode = payload.get("mode", "gemini")
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
         raise ValueError("Enter a question of up to 20,000 characters")
-    if mode in ("gemini", "free_pool", "free_auto"):
+    if mode in ("gemini", "free_pool", "free_auto", "auto_free"):
         return {"kind": mode, "prompt": prompt}
     if isinstance(mode, str) and mode.startswith("gemma:"):
         model = mode.removeprefix("gemma:")

@@ -12,7 +12,7 @@ from connection_guard import guarded_open
 
 GEMMA_FREE_MODELS = ("gemma-4-26b-a4b-it", "gemma-4-31b-it")
 
-def gemini(task):
+def gemini(task, *, timeout=45):
     use_gemma = task.get("kind") == "gemma"
     key = os.environ.get("GEMINI_API_KEY")
     model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
@@ -34,7 +34,7 @@ def gemini(task):
         payload["generationConfig"]["maxOutputTokens"] = 1024
     req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent", data=json.dumps(payload).encode(), headers={"Content-Type":"application/json","x-goog-api-key":key})
     try:
-        with guarded_open(req, timeout=45) as response:
+        with guarded_open(req, timeout=timeout) as response:
             data = json.load(response)
     except urllib.error.HTTPError as exc:
         if use_gemma:
@@ -96,6 +96,29 @@ def execute(task):
         elif kind == "direct_ai":
             from direct_providers import infer
             result = infer(task.get("provider"), task.get("prompt"))
+        elif kind == "auto_free":
+            from free_model_pool import infer, AUTO_MODEL
+            prompt = task.get("prompt")
+            if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
+                raise ValueError("Invalid prompt")
+            result = None
+            first_error = None
+            if os.getenv("OPENROUTER_API_KEY"):
+                routed = infer(AUTO_MODEL, prompt, timeout=8)
+                if routed["ok"]:
+                    result = {**routed, "provider": "OpenRouter"}
+                else:
+                    first_error = routed["error"]
+            if result is None:
+                if not os.getenv("GEMINI_API_KEY") or os.getenv("BEAST_GEMINI_ENABLED") != "1":
+                    raise ValueError(first_error or "No free AI route is configured")
+                try:
+                    # No paid Gemini model, attachment, tool, or recursive fallback.
+                    result = gemini({"kind": "gemma", "model": GEMMA_FREE_MODELS[0], "prompt": prompt}, timeout=18)
+                except (ValueError, TimeoutError) as exc:
+                    reason = str(exc) if isinstance(exc, ValueError) else "Gemma request timed out"
+                    raise ValueError("; ".join(filter(None, (first_error, reason)))) from None
+                result = {**result, "provider": "Google Gemma", "fallback": bool(first_error)}
         elif kind == "free_auto":
             from free_model_pool import infer, AUTO_MODEL
             prompt = task.get("prompt")

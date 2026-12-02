@@ -89,3 +89,33 @@ class ChatRoutesTest(unittest.TestCase):
             self.assertEqual(capabilities()["gemma_models"], [])
             self.assertEqual(run_chat(parse_task({"mode":"gemma:gemma-4-31b-it","prompt":"hello"}))[0],503)
             client.assert_not_called()
+
+    def test_cross_provider_fallback_only_calls_verified_free_gemma_once(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test", "BEAST_GEMINI_ENABLED": "1",
+                                     "OPENROUTER_API_KEY": "test"}, clear=True):
+            with patch("free_model_pool.infer", return_value={"ok": False, "error": "OpenRouter free request limit reached"}) as router:
+                with patch("beast_runner.gemini", return_value={"model":"gemma-4-26b-a4b-it","text":"BEAST"}) as google:
+                    code, result = run_chat(parse_task({"mode":"auto_free","prompt":"hello"}))
+            self.assertEqual(code, 200)
+            self.assertEqual(result["result"]["provider"], "Google Gemma")
+            self.assertTrue(result["result"]["fallback"])
+            router.assert_called_once_with("openrouter/free", "hello", timeout=8)
+            google.assert_called_once_with({"kind":"gemma","model":"gemma-4-26b-a4b-it","prompt":"hello"}, timeout=18)
+
+    def test_successful_openrouter_response_does_not_share_prompt_with_google(self):
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test"}, clear=True):
+            with patch("free_model_pool.infer", return_value={"ok": True,"model":"org/zero:free","text":"Hi"}):
+                with patch("beast_runner.gemini") as google:
+                    code, result = run_chat(parse_task({"mode":"auto_free","prompt":"hello"}))
+            self.assertEqual(code, 200)
+            self.assertEqual(result["result"]["provider"], "OpenRouter")
+            google.assert_not_called()
+
+    def test_cross_provider_route_does_not_call_google_when_not_enabled(self):
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test","GEMINI_API_KEY":"test"}, clear=True):
+            with patch("free_model_pool.infer", return_value={"ok": False,"error":"OpenRouter limit"}):
+                with patch("beast_runner.gemini") as google:
+                    code, result = run_chat(parse_task({"mode":"auto_free","prompt":"hello"}))
+            self.assertEqual(code, 502)
+            self.assertEqual(result["error"], "OpenRouter limit")
+            google.assert_not_called()

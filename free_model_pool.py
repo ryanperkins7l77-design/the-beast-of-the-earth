@@ -12,7 +12,7 @@ from decimal import Decimal, InvalidOperation
 BASE = "https://openrouter.ai/api/v1/"
 MAX_WORKERS = 5
 
-def request(path, payload=None):
+def request(path, payload=None, *, timeout=20):
     key = os.getenv("OPENROUTER_API_KEY")
     if not key:
         raise ValueError("OpenRouter credential missing")
@@ -20,7 +20,7 @@ def request(path, payload=None):
     req = urllib.request.Request(BASE + path, headers=headers,
         data=None if payload is None else json.dumps(payload).encode())
     try:
-        with guarded_open(req, timeout=20) as res:
+        with guarded_open(req, timeout=timeout) as res:
             return json.load(res)
     except urllib.error.HTTPError as exc:
         raise ValueError("OpenRouter HTTP " + str(exc.code)) from None
@@ -49,14 +49,15 @@ def free_models(catalog):
 
 AUTO_MODEL = "openrouter/free"
 
-def infer(model, prompt):
+def infer(model, prompt, *, timeout=None):
     try:
+        options = {} if timeout is None else {"timeout": timeout}
         data = request("chat/completions", {
             "model": model, "messages": [{"role": "user", "content": prompt}],
             "max_tokens": 512, "stream": False,
             "provider": {"allow_fallbacks": False, "data_collection": "deny",
                          "max_price": {"prompt": 0, "completion": 0, "request": 0}}
-        })
+        }, **options)
         actual = data.get("model", "")
         if model == AUTO_MODEL:
             if not isinstance(actual, str) or not re.fullmatch(r"[a-zA-Z0-9._:/-]{1,180}", actual):
