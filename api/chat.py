@@ -48,5 +48,5 @@ class handler(BaseHTTPRequestHandler):
             return self.error(400, "Enter a question of up to 20,000 characters")
         if mode == "gemini" and not os.getenv("GEMINI_API_KEY"):
             return self.error(503, "The Gemini key is missing from the Vercel preview")
-        result = execute({"kind": mode, "prompt": prompt})
+        result = execute({"kind": "free_chat" if mode == "free_pool" else mode, "prompt": prompt})
         self.reply(200 if result["ok"] else 502, "application/json", json.dumps(result))

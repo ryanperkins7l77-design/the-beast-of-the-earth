@@ -10,6 +10,7 @@ from decimal import Decimal, InvalidOperation
 
 BASE = "https://openrouter.ai/api/v1/"
 MAX_WORKERS = 5
+FREE_ROUTER = "openrouter/free"
 
 def request(path, payload=None):
     key = os.getenv("OPENROUTER_API_KEY")
@@ -49,20 +50,30 @@ def free_models(catalog):
 def infer(model, prompt):
     try:
         data = request("chat/completions", {
-            "model": model, "messages": [{"role": "user", "content": prompt}],
-            "max_tokens": 512, "stream": False,
-            "provider": {"allow_fallbacks": False, "data_collection": "deny",
+            "model": model, "messages": [{"role": "system", "content": "Answer the question directly and accurately. State uncertainty. Never claim actions you did not perform."}, {"role": "user", "content": prompt}],
+            "max_tokens": 2048, "stream": False,
+            "provider": {"allow_fallbacks": True, "data_collection": "deny",
                          "max_price": {"prompt": 0, "completion": 0, "request": 0}}
         })
         actual = data.get("model", "")
-        if actual != model:
+        if not actual or (model != FREE_ROUTER and actual not in (model, model.removesuffix(":free"))):
             raise ValueError("Unexpected model returned")
+        if data.get("error") or data["choices"][0].get("finish_reason") in ("error", "content_filter"):
+            raise ValueError("Provider failed")
+        cost = (data.get("usage") or {}).get("cost")
+        if cost is not None and Decimal(str(cost)) != 0:
+            raise ValueError("Nonzero cost reported")
         answer = data["choices"][0]["message"]["content"]
+        if isinstance(answer, list):
+            answer = "".join(part.get("text", "") for part in answer if isinstance(part, dict) and part.get("type") == "text")
         if not isinstance(answer, str) or not answer.strip():
             raise ValueError("No text returned")
-        return {"model": model, "ok": True, "text": answer}
-    except (ValueError, KeyError, IndexError, TypeError):
-        return {"model": model, "ok": False, "error": "Free inference unavailable or quota exhausted"}
+        return {"model": actual, "ok": True, "text": answer.strip()}
+    except (ValueError, KeyError, IndexError, TypeError, InvalidOperation) as exc:
+        detail = str(exc)
+        if not detail.startswith("OpenRouter "):
+            detail = "Free model returned no usable answer"
+        return {"model": model, "ok": False, "error": detail}
 
 def execute_pool(prompt, count=5, selected=None):
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
@@ -91,3 +102,12 @@ def execute_pool(prompt, count=5, selected=None):
     return {"eligible_models": models, "results": results,
             "text": "\n\n".join(r["model"] + ":\n" + r.get("text", r.get("error", "")) for r in results),
             "successful_models": sum(r["ok"] for r in results)}
+
+
+def execute_chat(prompt):
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
+        raise ValueError("Invalid prompt")
+    result = infer(FREE_ROUTER, prompt)
+    if not result["ok"]:
+        raise ValueError(result["error"] + ". Free-only mode; no paid fallback.")
+    return {"text": result["text"], "model": result["model"], "successful_models": 1}

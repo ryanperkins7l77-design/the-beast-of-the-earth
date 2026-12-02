@@ -82,6 +82,9 @@ def execute(task):
         elif kind == "direct_ai":
             from direct_providers import infer
             result = infer(task.get("provider"), task.get("prompt"))
+        elif kind == "free_chat":
+            from free_model_pool import execute_chat
+            result = execute_chat(task.get("prompt"))
         elif kind == "free_pool":
             from free_model_pool import execute_pool
             result = execute_pool(task.get("prompt"), task.get("count", 5), task.get("models"))
