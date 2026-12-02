@@ -38,3 +38,19 @@ class ChatRoutesTest(unittest.TestCase):
                 result=capabilities()
         self.assertEqual(result["openrouter_models"],["org/zero:free"])
         self.assertNotIn("not-real",str(result))
+
+    def test_auto_uses_one_free_router_request_with_zero_price_caps(self):
+        from beast_runner import execute
+        with patch("free_model_pool.request", return_value={
+            "model": "org/actual:free", "choices":[{"message":{"content":"BEAST"}}],
+        }) as mocked:
+            result = execute(parse_task({"mode":"free_auto","prompt":"test"}))
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["result"]["model"],"org/actual:free")
+        mocked.assert_called_once()
+        path, payload = mocked.call_args.args
+        self.assertEqual(path,"chat/completions")
+        self.assertEqual(payload["model"],"openrouter/free")
+        self.assertEqual(payload["provider"]["max_price"],{"prompt": 0, "completion": 0, "request": 0})
+        self.assertEqual(payload["provider"]["data_collection"],"deny")
+        self.assertFalse(payload["provider"]["allow_fallbacks"])

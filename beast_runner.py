@@ -82,6 +82,14 @@ def execute(task):
         elif kind == "direct_ai":
             from direct_providers import infer
             result = infer(task.get("provider"), task.get("prompt"))
+        elif kind == "free_auto":
+            from free_model_pool import infer, AUTO_MODEL
+            prompt = task.get("prompt")
+            if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
+                raise ValueError("Invalid prompt")
+            result = infer(AUTO_MODEL, prompt)
+            if not result["ok"]:
+                raise ValueError(result["error"])
         elif kind == "free_pool":
             from free_model_pool import execute_pool
             result = execute_pool(task.get("prompt"), task.get("count", 5), task.get("models"))

@@ -2,6 +2,7 @@
 import json
 import os
 import random
+import re
 import urllib.request
 import urllib.error
 from connection_guard import guarded_open
@@ -46,6 +47,8 @@ def free_models(catalog):
         ids.add(model)
     return sorted(ids)
 
+AUTO_MODEL = "openrouter/free"
+
 def infer(model, prompt):
     try:
         data = request("chat/completions", {
@@ -55,12 +58,15 @@ def infer(model, prompt):
                          "max_price": {"prompt": 0, "completion": 0, "request": 0}}
         })
         actual = data.get("model", "")
-        if actual != model:
+        if model == AUTO_MODEL:
+            if not isinstance(actual, str) or not re.fullmatch(r"[a-zA-Z0-9._:/-]{1,180}", actual):
+                raise ValueError("Unexpected model returned")
+        elif actual != model:
             raise ValueError("Unexpected model returned")
         answer = data["choices"][0]["message"]["content"]
         if not isinstance(answer, str) or not answer.strip():
             raise ValueError("No text returned")
-        return {"model": model, "ok": True, "text": answer}
+        return {"model": actual, "ok": True, "text": answer}
     except (ValueError, KeyError, IndexError, TypeError) as exc:
         # Only predefined categories, never return raw upstream messages or credentials.
         category = {

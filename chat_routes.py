@@ -32,7 +32,7 @@ def parse_task(payload):
     mode = payload.get("mode", "gemini")
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
         raise ValueError("Enter a question of up to 20,000 characters")
-    if mode in ("gemini", "free_pool"):
+    if mode in ("gemini", "free_pool", "free_auto"):
         return {"kind": mode, "prompt": prompt}
     if isinstance(mode, str) and mode.startswith("openrouter:"):
         model = mode.removeprefix("openrouter:")
@@ -51,7 +51,7 @@ def parse_task(payload):
 def run_chat(task):
     if task["kind"] == "gemini" and not os.getenv("GEMINI_API_KEY"):
         return 503, {"ok": False, "error": "Gemini credential is not configured"}
-    if task["kind"] == "free_pool" and not os.getenv("OPENROUTER_API_KEY"):
+    if task["kind"] in ("free_pool", "free_auto") and not os.getenv("OPENROUTER_API_KEY"):
         return 503, {"ok": False, "error": "OpenRouter credential is not configured"}
     result = execute(task)
     return (200 if result["ok"] else 502), result
