@@ -5,6 +5,7 @@ import json
 import os
 import urllib.request
 import urllib.error
+from connection_guard import guarded_open
 import re
 
 PROVIDERS = {
@@ -57,7 +58,7 @@ def infer(provider, prompt):
     req = urllib.request.Request(url, data=json.dumps(payload).encode(),
         headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=20) as response:
+        with guarded_open(req, timeout=20) as response:
             data = json.load(response)
         if provider == "cohere":
             answer = "".join(p.get("text","") for p in data["message"]["content"] if p.get("type")=="text")
