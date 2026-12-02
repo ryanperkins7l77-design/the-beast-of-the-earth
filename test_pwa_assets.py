@@ -31,6 +31,9 @@ class PWATests(unittest.TestCase):
             self.assertIn(marker, PAGE)
         self.assertNotIn("confirm(", PAGE)
         self.assertNotIn("innerHTML", PAGE)
+    def test_file_vault_wiring(self):
+        for marker in ('id="savedPanel"', 'indexedDB.open', 'saveOriginal(file)', 'tx.oncomplete', 'MAX_TOTAL', 'downloadSaved', 'removeSaved', 'readForChat(record.blob', 'navigator.storage?.persist'):
+            self.assertIn(marker, PAGE)
     def test_unknown_asset(self):
         self.assertIsNone(asset("invalid"))
 if __name__ == "__main__":
