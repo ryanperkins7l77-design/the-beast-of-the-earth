@@ -1,7 +1,7 @@
 """Local-only chat UI; uses existing runner and environment credentials."""
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from beast_runner import execute
+from chat_routes import capabilities, parse_task, run_chat
 
 PAGE = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#131d2d"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="/api/pwa?asset=manifest" crossorigin="use-credentials"><link rel="apple-touch-icon" href="/api/pwa?asset=icon192"><title>Beast of the Earth</title>
@@ -12,6 +12,26 @@ PAGE = r"""<!doctype html>
 <script>
 const q=document.getElementById('q'),b=document.getElementById('send'),o=document.getElementById('out'),s=document.getElementById('status'),install=document.getElementById('install');
 let controller=null, pendingInstall=null;
+const modeSelect=document.getElementById('mode');
+async function loadAIRoutes(){
+  try{
+    const result=await fetch('/ask?capabilities=1',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+    if(!result.ok||!(result.headers.get('content-type')||'').includes('application/json'))return;
+    const data=await result.json();
+    modeSelect.querySelector('[value="gemini"]').disabled=!data.gemini_configured;
+    modeSelect.querySelector('[value="free_pool"]').disabled=!data.openrouter_configured;
+    for(const [title,prefix,items] of [['Select a free OpenRouter model','openrouter:',data.openrouter_models],['Configured direct AIs (not live-tested)','direct:',data.direct_configured_unverified]]){
+      if(!Array.isArray(items)||!items.length)continue;
+      const group=document.createElement('optgroup');group.label=title;
+      for(const item of items){const option=document.createElement('option');option.value=prefix+item;option.textContent=item;group.append(option);}
+      modeSelect.append(group);
+    }
+    if(modeSelect.selectedOptions[0]?.disabled){const enabled=[...modeSelect.options].find(option=>!option.disabled);if(enabled)modeSelect.value=enabled.value;}
+    if(data.openrouter_catalog_error&&!s.textContent)s.textContent=data.openrouter_catalog_error;
+  }catch{}
+}
+void loadAIRoutes();
+
 document.getElementById('share').onclick=async()=>{const url=location.origin+'/';try{if(navigator.share){await navigator.share({title:'The Beast of the Earth',text:'Beast AI app. Access approval may be required.',url});return}await navigator.clipboard.writeText(url);s.textContent='App link copied. Recipients may need access approval.'}catch(e){if(e.name!=='AbortError')s.textContent='Copy this app address: '+url+' (access approval may be required).'}};
 const picker=document.getElementById('file'),attach=document.getElementById('attach'),attachmentRow=document.getElementById('attachmentRow'),attachmentName=document.getElementById('attachmentName'),attachmentHelp=document.getElementById('attachmentHelp');let attachment=null,reading=false,selection=0;
 function clearAttachment(){selection++;reading=false;attachment=null;picker.value='';attachmentRow.hidden=true;attachmentHelp.hidden=true}
@@ -89,6 +109,13 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if parsed.path == "/ask" and parse_qs(parsed.query).get("capabilities") == ["1"]:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(capabilities()).encode())
+            return
         if self.path != "/":
             self.send_error(404)
             return
@@ -105,14 +132,10 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < n <= 100000:
                 raise ValueError("Invalid request length")
             payload = json.loads(self.rfile.read(n))
-            prompt = payload["prompt"]
-            mode = payload.get("mode", "gemini")
-            if mode not in ("gemini", "free_pool"):
-                raise ValueError("Invalid mode")
-            result = execute({"kind":mode,"prompt":prompt})
+            code, result = run_chat(parse_task(payload))
         except (ValueError, KeyError, TypeError):
-            result = {"ok":False,"error":"Invalid request"}
-        self.send_response(200)
+            code, result = 400, {"ok":False,"error":"Invalid request"}
+        self.send_response(code)
         self.send_header("Content-Type","application/json")
         self.send_header("Cache-Control","no-store")
         self.end_headers()

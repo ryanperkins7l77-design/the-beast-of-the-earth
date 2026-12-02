@@ -61,8 +61,19 @@ def infer(model, prompt):
         if not isinstance(answer, str) or not answer.strip():
             raise ValueError("No text returned")
         return {"model": model, "ok": True, "text": answer}
-    except (ValueError, KeyError, IndexError, TypeError):
-        return {"model": model, "ok": False, "error": "Free inference unavailable or quota exhausted"}
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
+        # Only predefined categories, never return raw upstream messages or credentials.
+        category = {
+            "OpenRouter HTTP 401": "OpenRouter authentication failed",
+            "OpenRouter HTTP 402": "OpenRouter credit or account limit reached; no paid fallback",
+            "OpenRouter HTTP 403": "OpenRouter denied this route",
+            "OpenRouter HTTP 404": "No eligible endpoint for this free model",
+            "OpenRouter HTTP 429": "OpenRouter free request limit reached",
+            "OpenRouter request failed": "OpenRouter connection or cooldown",
+            "Unexpected model returned": "OpenRouter returned a different model; result discarded",
+            "No text returned": "OpenRouter returned no text",
+        }.get(str(exc), "Free model did not return a usable response")
+        return {"model": model, "ok": False, "error": category}
 
 def execute_pool(prompt, count=5, selected=None):
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
