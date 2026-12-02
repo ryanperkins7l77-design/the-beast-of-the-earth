@@ -35,12 +35,18 @@ class handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 100000:
                 raise ValueError
-            prompt = json.loads(self.rfile.read(size))["prompt"]
+            payload = json.loads(self.rfile.read(size))
+            if not isinstance(payload, dict):
+                raise ValueError
+            prompt = payload["prompt"]
+            mode = payload.get("mode", "gemini")
+            if mode not in ("gemini", "free_pool"):
+                raise ValueError
             if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
                 raise ValueError
         except (ValueError, TypeError, KeyError):
             return self.error(400, "Enter a question of up to 20,000 characters")
-        if not os.getenv("GEMINI_API_KEY"):
+        if mode == "gemini" and not os.getenv("GEMINI_API_KEY"):
             return self.error(503, "The Gemini key is missing from the Vercel preview")
-        result = execute({"kind": "gemini", "prompt": prompt})
+        result = execute({"kind": mode, "prompt": prompt})
         self.reply(200 if result["ok"] else 502, "application/json", json.dumps(result))
