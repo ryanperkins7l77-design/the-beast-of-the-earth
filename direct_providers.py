@@ -16,6 +16,7 @@ PROVIDERS = {
     "siliconflow": ("https://api.siliconflow.com/v1/chat/completions", "SILICONFLOW"),
     "hyperbolic": ("https://api.hyperbolic.xyz/v1/chat/completions", "HYPERBOLIC"),
     "cloudflare": (None, "CLOUDFLARE"),
+    "pollinations": ("https://gen.pollinations.ai/v1/chat/completions", "POLLINATIONS"),
 }
 
 def settings(provider):
