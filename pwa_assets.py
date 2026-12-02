@@ -36,33 +36,34 @@ function shareVault(){
  return new Promise((resolve,reject)=>{
   const req=indexedDB.open('beast-file-vault',1);
   req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('files'))req.result.createObjectStore('files',{keyPath:'id'});};
-  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('Vault blocked'));
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(Error('storage'));req.onblocked=()=>reject(Error('storage'));
  });
 }
 async function storeShared(files){
- if(!files.length||files.length>SHARE_MAX_FILES||files.some(f=>f.size>SHARE_MAX_FILE))throw Error('limit');
+ if(!files.length||files.length>SHARE_MAX_FILES||files.some(f=>f.size>SHARE_MAX_FILE))throw Error('too-large');
  const total=files.reduce((n,f)=>n+f.size,0);
- if(total>SHARE_MAX_TOTAL)throw Error('limit');
+ if(total>SHARE_MAX_TOTAL)throw Error('too-large');
  const db=await shareVault();
  try{await new Promise((resolve,reject)=>{
   const tx=db.transaction('files','readwrite'),store=tx.objectStore('files'),req=store.getAll();
-  req.onsuccess=()=>{
+  let failure='storage';
+  req.onsuccess=()=>{try{
    const all=req.result;
-   if(all.length+files.length>SHARE_MAX_FILES||all.reduce((n,r)=>n+r.size,0)+total>SHARE_MAX_TOTAL){tx.abort();return;}
+   if(all.length+files.length>SHARE_MAX_FILES||all.reduce((n,r)=>n+r.size,0)+total>SHARE_MAX_TOTAL){failure='full';tx.abort();return;}
    for(const f of files)store.add({id:crypto.randomUUID(),name:f.name||'Shared file',size:f.size,savedAt:Date.now(),blob:f});
-  };
-  tx.oncomplete=resolve;tx.onabort=()=>reject(Error('Vault full or unavailable'));tx.onerror=()=>reject(Error('Vault write failed'));
+  }catch(e){try{tx.abort();}catch(ignore){}reject(Error('storage'));}};
+  tx.oncomplete=resolve;tx.onabort=()=>reject(Error(failure));tx.onerror=()=>reject(Error('storage'));
  });}finally{db.close();}
 }
 async function receiveShare(request){
  let result='failed';
  try{
-  const form=await request.formData(), files=form.getAll('files').filter(f=>typeof f!=='string'&&f.name);
+  const form=await request.formData(), files=form.getAll('files').filter(f=>typeof f!=='string'&&(f.name||f.size>0));
   const info=['title','text','url'].map(k=>form.get(k)).filter(v=>typeof v==='string'&&v.trim()).join(String.fromCharCode(10,10));
   if(info)files.unshift(new File([info],'Shared text and links.txt',{type:'text/plain'}));
   if(!files.length)result='empty';
   else{await storeShared(files);result='saved';}
- }catch(e){result='failed';}
+ }catch(e){result=['too-large','full','storage'].includes(e.message)?e.message:'failed';}
  return Response.redirect(new URL('/?shared='+result,self.location.origin).href,303);
 }
 

@@ -23,6 +23,9 @@ class PWATests(unittest.TestCase):
         for marker in ("receiveShare(event.request)", "request.formData()", "beast-file-vault", "storeShared(files)", "tx.oncomplete", "Response.redirect"):
             self.assertIn(marker, sw)
         self.assertIn("Shared content saved in Files", PAGE)
+        for status in ("too-large", "full", "storage", "not-ready"):
+            self.assertIn(status, PAGE)
+        self.assertIn("failure='full'", sw)
     def test_icons(self):
         for size in (192,512):
             mime, data = asset("icon"+str(size))
