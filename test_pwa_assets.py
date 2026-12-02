@@ -1,0 +1,32 @@
+import json
+import struct
+import unittest
+from pwa_assets import asset
+from live_chat import PAGE
+
+class PWATests(unittest.TestCase):
+    def test_manifest(self):
+        mime, data = asset("manifest")
+        manifest = json.loads(data)
+        self.assertEqual(mime, "application/manifest+json")
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertEqual(manifest["start_url"], "/")
+        self.assertEqual({i["sizes"] for i in manifest["icons"]}, {"192x192","512x512"})
+    def test_icons(self):
+        for size in (192,512):
+            mime, data = asset("icon"+str(size))
+            self.assertEqual(mime,"image/png")
+            self.assertEqual(data[:8],b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(struct.unpack(">II",data[16:24]),(size,size))
+    def test_no_chat_cache(self):
+        mime,data=asset("sw")
+        self.assertIn("javascript",mime)
+        self.assertNotIn(b"caches.open",data)
+        self.assertIn(b"navigate",data)
+    def test_ui_wiring(self):
+        for marker in ('rel="manifest"', 'beforeinstallprompt', 'serviceWorker.register', 'id="clear"', 'id="voice"'):
+            self.assertIn(marker,PAGE)
+    def test_unknown_asset(self):
+        self.assertIsNone(asset("invalid"))
+if __name__ == "__main__":
+    unittest.main()
