@@ -8,6 +8,7 @@ import os
 import re
 import urllib.request
 import urllib.error
+from connection_guard import guarded_open
 
 def gemini(task):
     key = os.environ.get("GEMINI_API_KEY")
@@ -24,7 +25,7 @@ def gemini(task):
     payload = {"contents":[{"parts":[{"text":prompt}]}], "generationConfig":{"maxOutputTokens":512}}
     req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent", data=json.dumps(payload).encode(), headers={"Content-Type":"application/json","x-goog-api-key":key})
     try:
-        with urllib.request.urlopen(req, timeout=45) as response:
+        with guarded_open(req, timeout=45) as response:
             data = json.load(response)
     except urllib.error.HTTPError as exc:
         try:
@@ -44,7 +45,7 @@ def gemini(task):
                         from urllib.parse import quote
                         url += "&pageToken=" + quote(page, safe="")
                     listing = urllib.request.Request(url, headers={"x-goog-api-key": key})
-                    with urllib.request.urlopen(listing, timeout=15) as response:
+                    with guarded_open(listing, timeout=15) as response:
                         catalog = json.load(response)
                     available.extend(m["name"] for m in catalog.get("models", [])
                                      if "generateContent" in m.get("supportedGenerationMethods", [])
