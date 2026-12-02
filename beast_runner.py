@@ -21,7 +21,10 @@ def gemini(task):
         raise ValueError("Invalid prompt")
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
         raise ValueError("Invalid model")
-    payload = {"contents":[{"parts":[{"text":prompt}]}], "generationConfig":{"maxOutputTokens":512}}
+    fast = task.get("fast") is True
+    payload = {"contents":[{"parts":[{"text":prompt}]}], "generationConfig":{"maxOutputTokens":256 if fast else 512}}
+    if fast:
+        payload["systemInstruction"] = {"parts": [{"text": "Answer directly and concisely. Prioritize the requested result and essential caveats."}]}
     req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent", data=json.dumps(payload).encode(), headers={"Content-Type":"application/json","x-goog-api-key":key})
     try:
         with urllib.request.urlopen(req, timeout=45) as response:
@@ -33,7 +36,7 @@ def gemini(task):
             message = re.sub(r'AIza[0-9A-Za-z_-]+', '[redacted]', message)[:1000]
         except (ValueError, TypeError, AttributeError):
             message = 'No structured error detail'
-        if exc.code == 404:
+        if exc.code == 404 and not task.get("interactive"):
             # Discover supported models without generating tokens or changing billing.
             available = []
             page = ""
