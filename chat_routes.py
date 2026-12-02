@@ -1,6 +1,6 @@
 """Shared, closed-list routes for Beast's chat UI."""
 import os
-from beast_runner import execute
+from beast_runner import execute, GEMMA_FREE_MODELS
 from direct_providers import status
 from free_model_pool import request, free_models
 
@@ -16,8 +16,10 @@ def capabilities():
             models = free_models(request("models").get("data", []))
         except (ValueError, AttributeError, TypeError):
             error = "OpenRouter free model catalog temporarily unavailable"
+    google = bool(os.getenv("GEMINI_API_KEY")) and os.getenv("BEAST_GEMINI_ENABLED") == "1"
     return {
-        "gemini_configured": bool(os.getenv("GEMINI_API_KEY")) and os.getenv("BEAST_GEMINI_ENABLED") == "1",
+        "gemini_configured": google,
+        "gemma_models": list(GEMMA_FREE_MODELS) if google else [],
         "openrouter_configured": pool,
         "openrouter_models": models,
         "openrouter_catalog_error": error,
@@ -34,6 +36,11 @@ def parse_task(payload):
         raise ValueError("Enter a question of up to 20,000 characters")
     if mode in ("gemini", "free_pool", "free_auto"):
         return {"kind": mode, "prompt": prompt}
+    if isinstance(mode, str) and mode.startswith("gemma:"):
+        model = mode.removeprefix("gemma:")
+        if model not in GEMMA_FREE_MODELS:
+            raise ValueError("Only free Gemma 4 models are supported")
+        return {"kind": "gemma", "prompt": prompt, "model": model}
     if isinstance(mode, str) and mode.startswith("openrouter:"):
         model = mode.removeprefix("openrouter:")
         if not model or len(model) > 180 or not model.endswith(":free"):
@@ -49,7 +56,7 @@ def parse_task(payload):
 
 
 def run_chat(task):
-    if task["kind"] == "gemini" and not os.getenv("GEMINI_API_KEY"):
+    if task["kind"] in ("gemini", "gemma") and not os.getenv("GEMINI_API_KEY"):
         return 503, {"ok": False, "error": "Gemini credential is not configured"}
     if task["kind"] in ("free_pool", "free_auto") and not os.getenv("OPENROUTER_API_KEY"):
         return 503, {"ok": False, "error": "OpenRouter credential is not configured"}

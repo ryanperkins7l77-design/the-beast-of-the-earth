@@ -10,9 +10,16 @@ import urllib.request
 import urllib.error
 from connection_guard import guarded_open
 
+GEMMA_FREE_MODELS = ("gemma-4-26b-a4b-it", "gemma-4-31b-it")
+
 def gemini(task):
+    use_gemma = task.get("kind") == "gemma"
     key = os.environ.get("GEMINI_API_KEY")
     model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    if use_gemma:
+        model = task.get("model")
+        if model not in GEMMA_FREE_MODELS:
+            raise ValueError("Only free Gemma 4 models are supported")
     prompt = task.get("prompt")
     if not key:
         raise ValueError("GEMINI_API_KEY missing")
@@ -23,11 +30,18 @@ def gemini(task):
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
         raise ValueError("Invalid model")
     payload = {"contents":[{"parts":[{"text":prompt}]}], "generationConfig":{"maxOutputTokens":512}}
+    if use_gemma:
+        payload["generationConfig"]["maxOutputTokens"] = 1024
     req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent", data=json.dumps(payload).encode(), headers={"Content-Type":"application/json","x-goog-api-key":key})
     try:
         with guarded_open(req, timeout=45) as response:
             data = json.load(response)
     except urllib.error.HTTPError as exc:
+        if use_gemma:
+            reason = {400: "Google rejected the Gemma request", 401: "Google rejected the credential",
+                      403: "Gemma is not available for this Google project",
+                      404: "Gemma model unavailable", 429: "Gemma free request limit reached"}
+            raise ValueError(reason.get(exc.code, "Gemma service temporarily unavailable")) from None
         try:
             detail = json.loads(exc.read(16384)).get('error', {})
             message = str(detail.get('message', '')).replace(key, '[redacted]')
@@ -60,12 +74,12 @@ def gemini(task):
                              ", ".join(available[:100])) from None
         raise ValueError("Gemini HTTP status "+str(exc.code)+": "+message) from None
     except urllib.error.URLError:
-        raise ValueError("Gemini network failure") from None
+        raise ValueError(("Gemma" if use_gemma else "Gemini") + " network failure") from None
     candidates = data.get("candidates", [])
     parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
     answer = "".join(p.get("text", "") for p in parts if not p.get("thought"))
     if not answer.strip():
-        raise ValueError("Gemini returned no text")
+        raise ValueError(("Gemma" if use_gemma else "Gemini") + " returned no text")
     return {"model":model,"text":answer}
 
 def execute(task):
@@ -74,7 +88,7 @@ def execute(task):
         kind = task["kind"]
         if kind == "health":
             result = {"healthy": True}
-        elif kind == "gemini":
+        elif kind in ("gemini", "gemma"):
             result = gemini(task)
         elif kind == "provider_status":
             from direct_providers import status

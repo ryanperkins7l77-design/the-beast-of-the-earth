@@ -44,6 +44,7 @@ class handler(BaseHTTPRequestHandler):
             return self.error(400, str(exc) if type(exc) is ValueError and str(exc) in (
                 "Enter a question of up to 20,000 characters",
                 "Only verified free OpenRouter models are supported",
+                "Only free Gemma 4 models are supported",
                 "Direct provider is not configured for verified free access",
                 "Choose a supported AI route",
             ) else "Invalid chat request")

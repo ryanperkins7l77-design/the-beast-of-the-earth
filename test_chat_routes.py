@@ -64,3 +64,28 @@ class ChatRoutesTest(unittest.TestCase):
             result = execute({"kind":"free_pool","prompt":"test"})
         self.assertFalse(result["ok"])
         self.assertEqual(result["error"],"org/zero:free: OpenRouter free request limit reached")
+
+    def test_gemma_uses_only_approved_free_models_and_existing_google_key(self):
+        import io
+        import json
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key", "BEAST_GEMINI_ENABLED": "1"}, clear=True):
+            self.assertEqual(capabilities()["gemma_models"], ["gemma-4-26b-a4b-it", "gemma-4-31b-it"])
+            with self.assertRaises(ValueError):
+                parse_task({"mode": "gemma:gemini-4-argon", "prompt": "hello"})
+            with patch("beast_runner.guarded_open", return_value=io.BytesIO(
+                b'{"candidates":[{"content":{"parts":[{"thought":true,"text":"private"}, {"text":"BEAST"}]}}]}'
+            )) as client:
+                code, result = run_chat(parse_task({"mode":"gemma:gemma-4-26b-a4b-it","prompt":"hello"}))
+            self.assertEqual(code, 200)
+            self.assertEqual(result["result"], {"model": "gemma-4-26b-a4b-it", "text": "BEAST"})
+            req = client.call_args.args[0]
+            self.assertEqual(req.full_url,
+                             "https://generativelanguage.googleapis.com/v1beta/models/gemma-4-26b-a4b-it:generateContent")
+            self.assertNotIn("test-key", req.full_url)
+            self.assertEqual(set(json.loads(req.data)), {"contents", "generationConfig"})
+
+    def test_gemma_missing_credentials_never_calls_google(self):
+        with patch.dict(os.environ, {}, clear=True), patch("beast_runner.guarded_open") as client:
+            self.assertEqual(capabilities()["gemma_models"], [])
+            self.assertEqual(run_chat(parse_task({"mode":"gemma:gemma-4-31b-it","prompt":"hello"}))[0],503)
+            client.assert_not_called()
