@@ -94,7 +94,9 @@ def execute(task):
             from free_model_pool import execute_pool
             result = execute_pool(task.get("prompt"), task.get("count", 5), task.get("models"))
             if not result["successful_models"]:
-                raise ValueError("No free models returned a response")
+                # The pool produces only validated catalog IDs and bounded error categories.
+                detail = "; ".join(f"{item['model']}: {item['error']}" for item in result["results"])
+                raise ValueError(detail or "No free models returned a response")
         elif kind == "sum":
             values = task["values"]
             if not isinstance(values, list) or len(values) > 10000 or any(type(v) not in (int, float) for v in values):

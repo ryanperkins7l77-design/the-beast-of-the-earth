@@ -54,3 +54,13 @@ class ChatRoutesTest(unittest.TestCase):
         self.assertEqual(payload["provider"]["max_price"],{"prompt": 0, "completion": 0, "request": 0})
         self.assertEqual(payload["provider"]["data_collection"],"deny")
         self.assertFalse(payload["provider"]["allow_fallbacks"])
+
+    def test_all_failed_pool_keeps_sanitized_model_reason(self):
+        from beast_runner import execute
+        with patch("free_model_pool.execute_pool", return_value={
+            "successful_models": 0,
+            "results": [{"model":"org/zero:free","ok":False,"error":"OpenRouter free request limit reached"}],
+        }):
+            result = execute({"kind":"free_pool","prompt":"test"})
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"],"org/zero:free: OpenRouter free request limit reached")
