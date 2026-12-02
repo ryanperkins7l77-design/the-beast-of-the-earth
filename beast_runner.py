@@ -75,6 +75,11 @@ def execute(task):
             result = {"healthy": True}
         elif kind == "gemini":
             result = gemini(task)
+        elif kind == "free_pool":
+            from free_model_pool import execute_pool
+            result = execute_pool(task.get("prompt"), task.get("count", 5), task.get("models"))
+            if not result["successful_models"]:
+                raise ValueError("No free models returned a response")
         elif kind == "sum":
             values = task["values"]
             if not isinstance(values, list) or len(values) > 10000 or any(type(v) not in (int, float) for v in values):
