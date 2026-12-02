@@ -24,12 +24,51 @@ MANIFEST = {
     "id": "/", "name": "The Beast of the Earth", "short_name": "Beast",
     "start_url": "/", "scope": "/", "display": "standalone",
     "background_color": "#131d2d", "theme_color": "#131d2d",
+    "share_target": {"action": "/share-in", "method": "POST", "enctype": "multipart/form-data", "params": {"title": "title", "text": "text", "url": "url", "files": [{"name": "files", "accept": ["*/*", "image/*", "video/*", "audio/*", "text/*", "application/pdf", "application/json", "application/octet-stream"]}]}},
     "icons": [{"src":"/api/pwa?asset=icon"+str(s),"sizes":str(s)+"x"+str(s),"type":"image/png","purpose":"any maskable"} for s in (192,512)]
 }
 SW = """self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 // Network-only: do not persist credentials, user prompts, chat or protected pages.
+
+const SHARE_MAX_FILE=10*1024*1024, SHARE_MAX_TOTAL=100*1024*1024, SHARE_MAX_FILES=100;
+function shareVault(){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open('beast-file-vault',1);
+  req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('files'))req.result.createObjectStore('files',{keyPath:'id'});};
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('Vault blocked'));
+ });
+}
+async function storeShared(files){
+ if(!files.length||files.length>SHARE_MAX_FILES||files.some(f=>f.size>SHARE_MAX_FILE))throw Error('limit');
+ const total=files.reduce((n,f)=>n+f.size,0);
+ if(total>SHARE_MAX_TOTAL)throw Error('limit');
+ const db=await shareVault();
+ try{await new Promise((resolve,reject)=>{
+  const tx=db.transaction('files','readwrite'),store=tx.objectStore('files'),req=store.getAll();
+  req.onsuccess=()=>{
+   const all=req.result;
+   if(all.length+files.length>SHARE_MAX_FILES||all.reduce((n,r)=>n+r.size,0)+total>SHARE_MAX_TOTAL){tx.abort();return;}
+   for(const f of files)store.add({id:crypto.randomUUID(),name:f.name||'Shared file',size:f.size,savedAt:Date.now(),blob:f});
+  };
+  tx.oncomplete=resolve;tx.onabort=()=>reject(Error('Vault full or unavailable'));tx.onerror=()=>reject(Error('Vault write failed'));
+ });}finally{db.close();}
+}
+async function receiveShare(request){
+ let result='failed';
+ try{
+  const form=await request.formData(), files=form.getAll('files').filter(f=>typeof f!=='string'&&f.name);
+  const info=['title','text','url'].map(k=>form.get(k)).filter(v=>typeof v==='string'&&v.trim()).join(String.fromCharCode(10,10));
+  if(info)files.unshift(new File([info],'Shared text and links.txt',{type:'text/plain'}));
+  if(!files.length)result='empty';
+  else{await storeShared(files);result='saved';}
+ }catch(e){result='failed';}
+ return Response.redirect(new URL('/?shared='+result,self.location.origin).href,303);
+}
+
 self.addEventListener('fetch',event=>{
+ const url=new URL(event.request.url);
+ if(url.origin===self.location.origin&&url.pathname==='/share-in'&&event.request.method==='POST'){event.respondWith(receiveShare(event.request));return;}
  if(event.request.mode!=='navigate'||event.request.method!=='GET')return;
  event.respondWith(fetch(event.request).catch(()=>new Response(
  '<!doctype html><meta name="viewport" content="width=device-width"><title>Beast offline</title><body style="font:system-ui;color:#eee;background:#131d2d;padding:24px"><h1>Beast is offline</h1><p>Reconnect to the internet and reload to continue.</p></body>',

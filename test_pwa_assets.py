@@ -12,6 +12,17 @@ class PWATests(unittest.TestCase):
         self.assertEqual(manifest["display"], "standalone")
         self.assertEqual(manifest["start_url"], "/")
         self.assertEqual({i["sizes"] for i in manifest["icons"]}, {"192x192","512x512"})
+    def test_android_share_target(self):
+        manifest = json.loads(asset("manifest")[1])
+        target = manifest["share_target"]
+        self.assertEqual(target["method"], "POST")
+        self.assertEqual(target["enctype"], "multipart/form-data")
+        self.assertEqual(target["action"], "/share-in")
+        self.assertIn("*/*", target["params"]["files"][0]["accept"])
+        sw = asset("sw")[1].decode()
+        for marker in ("receiveShare(event.request)", "request.formData()", "beast-file-vault", "storeShared(files)", "tx.oncomplete", "Response.redirect"):
+            self.assertIn(marker, sw)
+        self.assertIn("Shared content saved in Files", PAGE)
     def test_icons(self):
         for size in (192,512):
             mime, data = asset("icon"+str(size))
