@@ -4,6 +4,7 @@ import os
 import random
 import urllib.request
 import urllib.error
+from connection_guard import guarded_open
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal, InvalidOperation
 
@@ -18,7 +19,7 @@ def request(path, payload=None):
     req = urllib.request.Request(BASE + path, headers=headers,
         data=None if payload is None else json.dumps(payload).encode())
     try:
-        with urllib.request.urlopen(req, timeout=20) as res:
+        with guarded_open(req, timeout=20) as res:
             return json.load(res)
     except urllib.error.HTTPError as exc:
         raise ValueError("OpenRouter HTTP " + str(exc.code)) from None
