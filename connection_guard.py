@@ -15,6 +15,8 @@ HOSTS = frozenset({
     "api.cloudflare.com", "gen.pollinations.ai",
 })
 _lock = threading.Lock()
+# Shared across all provider paths within one Python process.
+_provider_slots = threading.BoundedSemaphore(5)
 _blocked = {}
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -40,8 +42,10 @@ def cooldown(host, seconds):
 
 @contextlib.contextmanager
 def guarded_open(req, timeout=20):
-    host = preflight(req)
+    if not _provider_slots.acquire(timeout=timeout):
+        raise TimeoutError("Provider concurrency limit reached")
     try:
+        host = preflight(req)
         with urllib.request.build_opener(NoRedirect()).open(req, timeout=timeout) as response:
             yield response
     except urllib.error.HTTPError as exc:
@@ -59,3 +63,5 @@ def guarded_open(req, timeout=20):
     except (urllib.error.URLError, TimeoutError):
         cooldown(host, 30)
         raise
+    finally:
+        _provider_slots.release()
