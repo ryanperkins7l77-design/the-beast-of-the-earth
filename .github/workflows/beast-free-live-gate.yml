@@ -1,0 +1,36 @@
+name: Beast free live acceptance
+on:
+  push:
+    paths:
+      - .github/workflows/beast-free-live-gate.yml
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Bounded free inference comparison
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os, time
+          from free_model_pool import free_models, request, infer, execute_pool
+          assert os.getenv("OPENROUTER_API_KEY"), "Missing CI credential"
+          models = free_models(request("models").get("data", []))[:5]
+          assert len(models) == 5, "Insufficient free models"
+          prompt = "What is 17 plus 25? Reply with the number only."
+          start = time.monotonic()
+          serial = [infer(m, prompt) for m in models]
+          serial_seconds = time.monotonic() - start
+          assert all(r.get("ok") and r.get("text","").strip()=="42" for r in serial), "Serial inference failed"
+          start = time.monotonic()
+          parallel = execute_pool(prompt, 5, models)
+          parallel_seconds = time.monotonic() - start
+          assert all(r.get("ok") and r.get("text","").strip()=="42" for r in parallel["results"]), "Parallel inference failed"
+          print("Serial seconds:", serial_seconds, "Parallel seconds:", parallel_seconds, "Speedup:", serial_seconds/parallel_seconds)
+          PY
