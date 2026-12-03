@@ -20,7 +20,7 @@ class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if os.getenv("VERCEL_ENV") == "production":
             self.send_response(307)
-            self.send_header("Location", "https://the-beast-of-the-earth-g6koa2tjn-ryanperkins7l77-8810.vercel.app/")
+            self.send_header("Location", "https://the-beast-of-the-earth-pweynd91m-ryanperkins7l77-8810.vercel.app/")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             return
