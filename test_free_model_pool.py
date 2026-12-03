@@ -7,6 +7,13 @@ def model(name, prompt="0", completion="0"):
             "architecture":{"input_modalities":["text"],"output_modalities":["text"]}}
 
 class PoolTests(unittest.TestCase):
+    def setUp(self):
+        from adaptive_data_flow import CatalogCache, AdaptiveRouter
+        for name, value in [('catalog_cache', CatalogCache()), ('router', AdaptiveRouter())]:
+            p = patch('free_model_pool.' + name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
     def test_only_free_text(self):
         self.assertEqual(free_models([model("a/x:free"),model("b/y"),model("c/z:free","1"),model("d/w:free","0","NaN")]),["a/x:free"])
     @patch("free_model_pool.request")
