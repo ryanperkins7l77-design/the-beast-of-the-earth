@@ -5,7 +5,7 @@ import random
 import urllib.request
 import urllib.error
 from connection_guard import guarded_open
-from concurrent.futures import ThreadPoolExecutor
+from accelerator_scheduler import Task, execute as schedule
 from decimal import Decimal, InvalidOperation
 
 BASE = "https://openrouter.ai/api/v1/"
@@ -86,8 +86,11 @@ def execute_pool(prompt, count=5, selected=None):
         chosen = [random.choice(groups[f]) for f in families[:count]]
         rest = [m for m in models if m not in chosen]
         chosen += random.sample(rest, min(count-len(chosen), len(rest)))
-    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
-        results = list(pool.map(lambda model: infer(model, prompt), chosen))
+    # The native chat pool uses the accelerator, with no automatic provider retries.
+    report = schedule([Task(model, lambda _inputs, model=model: infer(model, prompt))
+                       for model in chosen], max_workers=min(count, MAX_WORKERS))
+    results = [report.values.get(model, {"model": model, "ok": False,
+                "error": "Free inference unavailable"}) for model in chosen]
     return {"eligible_models": models, "results": results,
             "text": "\n\n".join(r["model"] + ":\n" + r.get("text", r.get("error", "")) for r in results),
             "successful_models": sum(r["ok"] for r in results)}
