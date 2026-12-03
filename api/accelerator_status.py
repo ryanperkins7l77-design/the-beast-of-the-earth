@@ -2,7 +2,7 @@
 import json
 import os
 from http.server import BaseHTTPRequestHandler
-from free_model_pool import free_models, request, execute_pool
+from free_model_pool import free_models, request, execute_fast
 from connection_guard import remote_slot
 import uuid
 
@@ -46,12 +46,13 @@ class handler(BaseHTTPRequestHandler):
                         info["cross_instance_limit_verified"] = False
             if info["cross_instance_limit_verified"] and info["eligible_free_models"]:
                 try:
-                    result = execute_pool("Reply with exactly the word READY.", count=3)
-                    info["inference_attempts"] = [{"model":r.get("model"),"ok":r.get("ok"),"error":r.get("error")} for r in result["results"]]
-                    info["successful_models"] = result["successful_models"]
-                    info["live_inference_verified"] = any(r.get("ok") and r.get("text","").strip().strip("`.*!").strip().upper()=="READY" for r in result["results"])
+                    result = execute_fast("Reply with exactly the word READY.")
+                    info["live_inference_verified"] = result.get("ok") and result.get("text","").strip().strip("`.*!").strip().upper()=="READY"
+                    info["model"] = result.get("model")
+                except ValueError as exc:
+                    info["inference_error"] = str(exc) if str(exc).startswith("OpenRouter HTTP ") else "Free route unavailable"
                 except Exception:
-                    pass
+                    info["inference_error"] = "Verification failed"
         self.send_response(200 if info["openrouter_key_verified"] and info["eligible_free_models"] else 503)
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
