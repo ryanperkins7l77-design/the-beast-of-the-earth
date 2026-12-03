@@ -1,5 +1,7 @@
 name: Beast integration regression gate
 on:
+  push:
+    branches: [fix/inbox-bulk-retrieval]
   pull_request:
     branches: [main]
   workflow_dispatch:
