@@ -33,10 +33,14 @@ jobs:
           start = time.monotonic()
           serial = [infer(m, prompt) for m in models]
           serial_seconds = time.monotonic() - start
+          for r in serial:
+              print("Serial", r.get("model"), "PASS" if r.get("ok") and r.get("text","").strip()=="42" else r.get("error","Unexpected synthetic answer"))
           assert all(r.get("ok") and r.get("text","").strip()=="42" for r in serial), "Serial inference failed"
           start = time.monotonic()
           parallel = execute_pool(prompt, 5, models)
           parallel_seconds = time.monotonic() - start
+          for r in parallel["results"]:
+              print("Parallel", r.get("model"), "PASS" if r.get("ok") and r.get("text","").strip()=="42" else r.get("error","Unexpected synthetic answer"))
           assert all(r.get("ok") and r.get("text","").strip()=="42" for r in parallel["results"]), "Parallel inference failed"
           speedup = serial_seconds / parallel_seconds
           print("Serial seconds:", serial_seconds, "Parallel seconds:", parallel_seconds, "Speedup:", speedup)
