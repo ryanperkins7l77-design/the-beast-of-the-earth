@@ -1,8 +1,13 @@
 name: Beast free live acceptance
 on:
+  workflow_dispatch:
   push:
     paths:
       - .github/workflows/beast-free-live-gate.yml
+      - free_model_pool.py
+      - accelerator_scheduler.py
+      - connection_guard.py
+      - adaptive_data_flow.py
 permissions:
   contents: read
 jobs:
@@ -20,8 +25,9 @@ jobs:
           python3 - <<'PY'
           import os, time
           from free_model_pool import free_models, request, infer, execute_pool
+          from adaptive_data_flow import catalog_cache
           assert os.getenv("OPENROUTER_API_KEY"), "Missing CI credential"
-          models = free_models(request("models").get("data", []))[:5]
+          models = catalog_cache.get(os.environ["OPENROUTER_API_KEY"], lambda: free_models(request("models").get("data", [])))[:5]
           assert len(models) == 5, "Insufficient free models"
           prompt = "What is 17 plus 25? Reply with the number only."
           start = time.monotonic()
@@ -32,5 +38,7 @@ jobs:
           parallel = execute_pool(prompt, 5, models)
           parallel_seconds = time.monotonic() - start
           assert all(r.get("ok") and r.get("text","").strip()=="42" for r in parallel["results"]), "Parallel inference failed"
-          print("Serial seconds:", serial_seconds, "Parallel seconds:", parallel_seconds, "Speedup:", serial_seconds/parallel_seconds)
+          speedup = serial_seconds / parallel_seconds
+          print("Serial seconds:", serial_seconds, "Parallel seconds:", parallel_seconds, "Speedup:", speedup)
+          assert speedup >= 5.0, "Measured speedup below the required 5x threshold"
           PY
