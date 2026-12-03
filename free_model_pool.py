@@ -2,6 +2,7 @@
 import json
 import os
 import time
+import re
 from adaptive_data_flow import catalog_cache, router
 import urllib.request
 import urllib.error
@@ -23,7 +24,15 @@ def request(path, payload=None):
         with guarded_open(req, timeout=20) as res:
             return json.load(res)
     except urllib.error.HTTPError as exc:
-        raise ValueError("OpenRouter HTTP " + str(exc.code)) from None
+        source = ""
+        if exc.code == 429:
+            try:
+                candidate = json.loads(exc.read(8192)).get("error", {}).get("metadata", {}).get("limit_source", "")
+                if candidate in ("openrouter_free_tier_per_minute","openrouter_free_tier_per_day","upstream_provider_shared_pool"):
+                    source = " (" + candidate + ")"
+            except (ValueError, TypeError, AttributeError, OSError):
+                pass
+        raise ValueError("OpenRouter HTTP " + str(exc.code) + source) from None
     except (urllib.error.URLError, TimeoutError, ValueError):
         raise ValueError("OpenRouter request failed") from None
 
@@ -47,7 +56,7 @@ def free_models(catalog):
         ids.add(model)
     return sorted(ids)
 
-def infer(model, prompt):
+def infer(model, prompt, eligible=None):
     try:
         data = request("chat/completions", {
             "model": model, "messages": [{"role": "user", "content": prompt}],
@@ -58,15 +67,16 @@ def infer(model, prompt):
         actual = data.get("model", "")
         # OpenRouter may report the resolved model without the :free suffix.
         # The explicit zero-price ceiling and disabled provider fallback remain mandatory.
-        if actual not in (model, model.removesuffix(":free")):
+        allowed = (model, model.removesuffix(":free")) if model != "openrouter/free" else tuple(eligible or ())
+        if actual not in allowed:
             raise ValueError("Unexpected model returned")
         answer = data["choices"][0]["message"]["content"]
         if not isinstance(answer, str) or not answer.strip():
             raise ValueError("No text returned")
-        return {"model": model, "ok": True, "text": answer}
+        return {"model": actual, "ok": True, "text": answer}
     except (ValueError, KeyError, IndexError, TypeError) as exc:
         detail = str(exc)
-        safe = detail if detail.startswith("OpenRouter HTTP ") and detail[16:].isdigit() else "Free inference unavailable or quota exhausted"
+        safe = detail if re.fullmatch(r"OpenRouter HTTP [0-9]{3}(?: \((?:openrouter_free_tier_per_minute|openrouter_free_tier_per_day|upstream_provider_shared_pool)\))?", detail) else "Free inference unavailable or quota exhausted"
         return {"model": model, "ok": False, "error": safe}
 
 def execute_pool(prompt, count=5, selected=None):
@@ -97,3 +107,17 @@ def execute_pool(prompt, count=5, selected=None):
     return {"eligible_models": models, "results": results,
             "text": "\n\n".join(r["model"] + ":\n" + r.get("text", r.get("error", "")) for r in results),
             "successful_models": sum(r["ok"] for r in results)}
+
+def execute_fast(prompt):
+    """One zero-price request; no retries or paid/privacy-policy fallback."""
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
+        raise ValueError("Invalid prompt")
+    models = catalog_cache.get(os.getenv("OPENROUTER_API_KEY", ""),
+                               lambda: free_models(request("models").get("data", [])))
+    if not models:
+        raise ValueError("No eligible free models")
+    report = schedule([Task("fast", lambda _: infer("openrouter/free", prompt, models))], max_workers=1)
+    result = report.values.get("fast", {"ok":False,"error":"Free router unavailable"})
+    if not result.get("ok"):
+        raise ValueError(result.get("error","Free router unavailable"))
+    return result
