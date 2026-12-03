@@ -31,6 +31,13 @@ class handler(BaseHTTPRequestHandler):
             states["gemini"] = "configured_unverified_live" if os.getenv("GEMINI_API_KEY") and os.getenv("BEAST_GEMINI_ENABLED") == "1" else "disabled"
             states["openrouter"] = "configured_unverified_live" if os.getenv("OPENROUTER_API_KEY") else "disabled"
             return self.reply(200, "application/json", json.dumps(states))
+        if self.path == "/api/chat?free_catalog=1":
+            from free_model_pool import free_models, request
+            try:
+                models = free_models(request("models").get("data", []))
+                return self.reply(200, "application/json", json.dumps({"models": models}))
+            except Exception:
+                return self.error(503, "Free catalog unavailable")
         self.reply(200, "text/html; charset=utf-8", PAGE)
 
     def do_POST(self):
@@ -47,7 +54,7 @@ class handler(BaseHTTPRequestHandler):
                 raise ValueError
             prompt = payload["prompt"]
             mode = payload.get("mode", "gemini")
-            if mode not in ("gemini", "free_pool", "free_fast", "all_ai", *PROVIDERS):
+            if not isinstance(mode, str) or (mode not in ("gemini", "free_pool", "free_fast", "all_ai", *PROVIDERS) and not mode.startswith("model:")):
                 raise ValueError
             if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
                 raise ValueError
@@ -68,6 +75,8 @@ class handler(BaseHTTPRequestHandler):
             report = schedule([Task(p, lambda _, p=p: call(p)) for p in available], max_workers=5)
             answers = [v["result"]["text"] for v in report.values.values() if v.get("ok") and isinstance(v.get("result"), dict) and v["result"].get("text")]
             result = {"ok": bool(answers), "result": {"text": "\n\n".join(answers)}} if answers else {"ok": False, "error": "No eligible provider returned text"}
+        elif mode.startswith("model:"):
+            result = execute({"kind": "free_pool", "prompt": prompt, "count": 1, "models": [mode[6:]]})
         elif mode in PROVIDERS:
             result = execute({"kind": "direct_ai", "provider": mode, "prompt": prompt})
         else:
