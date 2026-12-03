@@ -34,7 +34,7 @@ def gemini(task, *, timeout=45):
         payload["generationConfig"]["maxOutputTokens"] = 1024
     req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent", data=json.dumps(payload).encode(), headers={"Content-Type":"application/json","x-goog-api-key":key})
     try:
-        with guarded_open(req, timeout=timeout) as response:
+        with guarded_open(req, timeout=timeout, route=model) as response:
             data = json.load(response)
     except urllib.error.HTTPError as exc:
         if use_gemma:

@@ -21,7 +21,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
-def preflight(req):
+def preflight(req, route=None):
     parsed = urlsplit(req.full_url)
     if (parsed.scheme != "https" or parsed.hostname not in HOSTS
             or parsed.port not in (None, 443) or parsed.username or parsed.password):
@@ -30,8 +30,11 @@ def preflight(req):
         if "\r" in value or "\n" in value:
             raise ValueError("Invalid provider header")
     with _lock:
-        if _blocked.get(parsed.hostname, 0) > time.monotonic():
+        now = time.monotonic()
+        if _blocked.get(parsed.hostname, 0) > now:
             raise ValueError("Provider temporarily isolated after connection failure")
+        if route is not None and _blocked.get((parsed.hostname, route), 0) > now:
+            raise ValueError("AI model temporarily isolated after a service error")
     return parsed.hostname
 
 def cooldown(host, seconds):
@@ -39,8 +42,8 @@ def cooldown(host, seconds):
         _blocked[host] = max(_blocked.get(host, 0), time.monotonic() + seconds)
 
 @contextlib.contextmanager
-def guarded_open(req, timeout=20):
-    host = preflight(req)
+def guarded_open(req, timeout=20, *, route=None):
+    host = preflight(req, route)
     try:
         with urllib.request.build_opener(NoRedirect()).open(req, timeout=timeout) as response:
             yield response
@@ -54,7 +57,9 @@ def guarded_open(req, timeout=20):
                 delay = 60
             cooldown(host, delay)
         elif 500 <= exc.code <= 599:
-            cooldown(host, 30)
+            # A model-specific server error must not trip the other models on
+            # the same provider. Shared auth, quota and transport still do.
+            cooldown((host, route) if route is not None else host, 30)
         raise
     except (urllib.error.URLError, TimeoutError):
         cooldown(host, 30)
