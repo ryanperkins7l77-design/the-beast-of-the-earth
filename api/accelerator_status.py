@@ -46,8 +46,10 @@ class handler(BaseHTTPRequestHandler):
                         info["cross_instance_limit_verified"] = False
             if info["cross_instance_limit_verified"] and info["eligible_free_models"]:
                 try:
-                    result = execute_pool("Reply with exactly the word READY.", count=1)
-                    info["live_inference_verified"] = any(r.get("ok") and r.get("text","").strip().upper()=="READY" for r in result["results"])
+                    result = execute_pool("Reply with exactly the word READY.", count=3)
+                    info["inference_attempts"] = [{"model":r.get("model"),"ok":r.get("ok"),"error":r.get("error")} for r in result["results"]]
+                    info["successful_models"] = result["successful_models"]
+                    info["live_inference_verified"] = any(r.get("ok") and r.get("text","").strip().strip("`.*!").strip().upper()=="READY" for r in result["results"])
                 except Exception:
                     pass
         self.send_response(200 if info["openrouter_key_verified"] and info["eligible_free_models"] else 503)
