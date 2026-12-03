@@ -75,6 +75,19 @@ class AcceleratorTests(unittest.TestCase):
         self.assertLessEqual(peak, 5)
         self.assertEqual(active, 0)
 
+    def test_fast_route_preserves_free_and_privacy_limits(self):
+        from free_model_pool import execute_fast
+        from adaptive_data_flow import CatalogCache
+        catalog={"data":[{"id":"p/m:free","pricing":{"prompt":"0","completion":"0"},"architecture":{"input_modalities":["text"],"output_modalities":["text"]}}]}
+        def respond(path,payload=None):
+            if path=="models": return catalog
+            self.assertEqual(payload["model"],"openrouter/free")
+            self.assertEqual(payload["provider"]["data_collection"],"deny")
+            self.assertEqual(payload["provider"]["max_price"]["prompt"],0)
+            return {"model":"p/m:free","choices":[{"message":{"content":"READY"}}]}
+        with patch("free_model_pool.catalog_cache",CatalogCache()),patch("free_model_pool.request",side_effect=respond):
+            self.assertEqual(execute_fast("test")["text"],"READY")
+
     def test_synthetic_speed_report(self):
         def task(_):
             time.sleep(.04)
