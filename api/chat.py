@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler
 from chat_routes import capabilities, parse_task, run_chat
 from urllib.parse import parse_qs, urlsplit
 from live_chat import PAGE
+from beast_share import render_share_page
 
 
 class handler(BaseHTTPRequestHandler):
@@ -27,7 +28,7 @@ class handler(BaseHTTPRequestHandler):
             return
         if os.getenv("VERCEL_ENV") == "preview" and parse_qs(urlsplit(self.path).query).get("capabilities") == ["1"]:
             return self.reply(200, "application/json", json.dumps(capabilities()))
-        self.reply(200, "text/html; charset=utf-8", PAGE)
+        self.reply(200, "text/html; charset=utf-8", render_share_page(PAGE))
 
     def do_POST(self):
         if os.getenv("VERCEL_ENV") != "preview":
