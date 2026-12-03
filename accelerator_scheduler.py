@@ -48,8 +48,8 @@ def validate(tasks):
 
 
 def execute(tasks, max_workers=5):
-    if type(max_workers) is not int or not 1 <= max_workers <= 32:
-        raise ValueError('max_workers must be an integer from 1 to 32')
+    if type(max_workers) is not int or not 1 <= max_workers <= 5:
+        raise ValueError('max_workers must be an integer from 1 to 5')
     nodes = validate(tasks)
     report = Report()
     pending = dict(nodes)
@@ -62,6 +62,17 @@ def execute(tasks, max_workers=5):
                 if attempt == t.max_retries + 1:
                     # Never include potentially sensitive exception messages.
                     return False, type(exc).__name__, attempt
+    if not nodes:
+        return report
+    if all(not t.dependencies for t in nodes.values()):
+        # Independent tasks need no dependency polling. Each invocation still
+        # enforces the same retry, isolation, and worker-count rules.
+        inputs = MappingProxyType({})
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            for k, (ok, value, count) in zip(nodes, pool.map(lambda t: invoke(t, inputs), nodes.values())):
+                report.attempts[k] = count
+                (report.values if ok else report.failures)[k] = value
+        return report
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
         while pending or running:
             changed = True
