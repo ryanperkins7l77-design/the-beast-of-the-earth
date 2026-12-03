@@ -56,14 +56,18 @@ def infer(model, prompt):
                          "max_price": {"prompt": 0, "completion": 0, "request": 0}}
         })
         actual = data.get("model", "")
-        if actual != model:
+        # OpenRouter may report the resolved model without the :free suffix.
+        # The explicit zero-price ceiling and disabled provider fallback remain mandatory.
+        if actual not in (model, model.removesuffix(":free")):
             raise ValueError("Unexpected model returned")
         answer = data["choices"][0]["message"]["content"]
         if not isinstance(answer, str) or not answer.strip():
             raise ValueError("No text returned")
         return {"model": model, "ok": True, "text": answer}
-    except (ValueError, KeyError, IndexError, TypeError):
-        return {"model": model, "ok": False, "error": "Free inference unavailable or quota exhausted"}
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
+        detail = str(exc)
+        safe = detail if detail.startswith("OpenRouter HTTP ") and detail[16:].isdigit() else "Free inference unavailable or quota exhausted"
+        return {"model": model, "ok": False, "error": safe}
 
 def execute_pool(prompt, count=5, selected=None):
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
