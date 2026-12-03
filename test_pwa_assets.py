@@ -29,7 +29,8 @@ class PWATests(unittest.TestCase):
     def test_attachment_wiring(self):
         for marker in ('id="attach"', 'id="file"', 'id="removeAttachment"', 'picker.onchange', 'file.text()', 'handoffText(content)', 'content.length>16000', 'prompt.length>20000', 'JSON.stringify({prompt,mode})', 'clearAttachment();q.value'):
             self.assertIn(marker, PAGE)
-        self.assertNotIn("confirm(", PAGE)
+        self.assertNotIn("confirm(", PAGE.split("async function readForChat", 1)[1].split("const installHelp", 1)[0])
+        self.assertIn("confirm(\'Unpair this device?", PAGE)
         self.assertNotIn("innerHTML", PAGE)
     def test_file_vault_wiring(self):
         for marker in ('id="savedPanel"', 'indexedDB.open', 'saveOriginal(file)', 'tx.oncomplete', 'MAX_TOTAL', 'downloadSaved', 'removeSaved', 'readForChat(record.blob', 'navigator.storage?.persist'):
