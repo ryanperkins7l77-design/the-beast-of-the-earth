@@ -1,8 +1,10 @@
-"""Protected preview read-only release diagnostic; never makes inference calls."""
+"""Protected preview release diagnostic; explicit bounded verification mode."""
 import json
 import os
 from http.server import BaseHTTPRequestHandler
-from free_model_pool import free_models, request
+from free_model_pool import free_models, request, execute_pool
+from connection_guard import remote_slot
+import uuid
 
 class handler(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -22,6 +24,32 @@ class handler(BaseHTTPRequestHandler):
             info["eligible_free_models"] = len(free_models(request("models").get("data", [])))
         except Exception:
             info["provider_check_failed"] = True
+        if self.path.partition("?")[2] == "verify=1":
+            held = []
+            try:
+                tokens = [str(uuid.uuid4()) for _ in range(6)]
+                for token in tokens[:5]:
+                    if not remote_slot("claim", token):
+                        raise ValueError("Gate busy")
+                    held.append(token)
+                info["cross_instance_limit_verified"] = not remote_slot("claim", tokens[5])
+                if not info["cross_instance_limit_verified"]:
+                    held.append(tokens[5])
+            except Exception:
+                info["cross_instance_limit_verified"] = False
+            finally:
+                for token in held:
+                    try:
+                        if not remote_slot("release", token):
+                            info["cross_instance_limit_verified"] = False
+                    except Exception:
+                        info["cross_instance_limit_verified"] = False
+            if info["cross_instance_limit_verified"] and info["eligible_free_models"]:
+                try:
+                    result = execute_pool("Reply with exactly the word READY.", count=1)
+                    info["live_inference_verified"] = any(r.get("ok") and r.get("text","").strip().upper()=="READY" for r in result["results"])
+                except Exception:
+                    pass
         self.send_response(200 if info["openrouter_key_verified"] and info["eligible_free_models"] else 503)
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
