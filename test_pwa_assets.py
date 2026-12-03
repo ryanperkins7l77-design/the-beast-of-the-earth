@@ -29,7 +29,11 @@ class PWATests(unittest.TestCase):
     def test_attachment_wiring(self):
         for marker in ('id="attach"', 'id="file"', 'id="removeAttachment"', 'picker.onchange', 'file.text()', 'handoffText(content)', 'content.length>16000', 'prompt.length>20000', 'JSON.stringify({prompt,mode})', 'clearAttachment();q.value'):
             self.assertIn(marker, PAGE)
-        self.assertNotIn("confirm(", PAGE)
+        # The only permitted confirmation is the deliberate destructive unpair action.
+        unpair = next(line for line in PAGE.splitlines() if "getElementById('unlinkInbox').onclick=" in line)
+        self.assertIn("if(!confirm('Unpair this device?", unpair)
+        self.assertIn("localStorage.removeItem(inboxTokenKey)", unpair)
+        self.assertNotIn("confirm(", PAGE.replace(unpair, "", 1))
         self.assertNotIn("innerHTML", PAGE)
     def test_file_vault_wiring(self):
         for marker in ('id="savedPanel"', 'indexedDB.open', 'saveOriginal(file)', 'tx.oncomplete', 'MAX_TOTAL', 'downloadSaved', 'removeSaved', 'readForChat(record.blob', 'navigator.storage?.persist'):
