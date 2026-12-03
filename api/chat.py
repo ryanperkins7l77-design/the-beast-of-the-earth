@@ -40,7 +40,7 @@ class handler(BaseHTTPRequestHandler):
                 raise ValueError
             prompt = payload["prompt"]
             mode = payload.get("mode", "gemini")
-            if mode not in ("gemini", "free_pool"):
+            if mode not in ("gemini", "free_pool", "free_fast"):
                 raise ValueError
             if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
                 raise ValueError
