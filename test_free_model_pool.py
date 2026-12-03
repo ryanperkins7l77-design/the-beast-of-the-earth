@@ -16,7 +16,7 @@ class PoolTests(unittest.TestCase):
                 return {"data":[model("a/x:free"),model("b/y:free")]}
             self.assertTrue(payload["model"].endswith(":free"))
             self.assertEqual(payload["provider"]["max_price"]["prompt"],0)
-            self.assertTrue(payload["provider"]["allow_fallbacks"])
+            self.assertFalse(payload["provider"]["allow_fallbacks"])
             return {"model":payload["model"],"choices":[{"message":{"content":"ok"}}]}
         req.side_effect=fake
         result=execute_pool("Public test",2)
@@ -41,6 +41,14 @@ class PoolTests(unittest.TestCase):
         req.return_value = {"model":"a/x", "choices":[{"message":{"content":""}}]}
         with self.assertRaises(ValueError):
             execute_chat("Question")
+    @patch("free_model_pool.request")
+    def test_structured_text_retained_and_nonzero_cost_rejected(self, req):
+        req.return_value = {"model":"a/x:free", "choices":[{"message":{"content":[
+            {"type":"text","text":"Four."},{"type":"reasoning","text":"private"}]}}], "usage":{"cost":"0"}}
+        self.assertEqual(execute_chat("2+2")["text"], "Four.")
+        req.return_value["usage"] = {"cost":"0.01"}
+        with self.assertRaisesRegex(ValueError, "Unexpected cost"):
+            execute_chat("2+2")
     def test_bound(self):
         with self.assertRaises(ValueError):
             execute_pool("Public test",6)

@@ -2,7 +2,8 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler
 
-from beast_runner import execute
+from chat_routes import capabilities, parse_task, run_chat
+from urllib.parse import parse_qs, urlsplit
 from live_chat import PAGE
 
 
@@ -24,6 +25,8 @@ class handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             return
+        if os.getenv("VERCEL_ENV") == "preview" and parse_qs(urlsplit(self.path).query).get("capabilities") == ["1"]:
+            return self.reply(200, "application/json", json.dumps(capabilities()))
         self.reply(200, "text/html; charset=utf-8", PAGE)
 
     def do_POST(self):
@@ -36,17 +39,14 @@ class handler(BaseHTTPRequestHandler):
             if not 0 < size <= 100000:
                 raise ValueError
             payload = json.loads(self.rfile.read(size))
-            if not isinstance(payload, dict):
-                raise ValueError
-            prompt = payload["prompt"]
-            mode = payload.get("mode", "gemini")
-            if mode not in ("gemini", "free_pool"):
-                raise ValueError
-            if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
-                raise ValueError
-        except (ValueError, TypeError, KeyError):
-            return self.error(400, "Enter a question of up to 20,000 characters")
-        if mode == "gemini" and not os.getenv("GEMINI_API_KEY"):
-            return self.error(503, "The Gemini key is missing from the Vercel preview")
-        result = execute({"kind": "free_chat" if mode == "free_pool" else mode, "prompt": prompt})
-        self.reply(200 if result["ok"] else 502, "application/json", json.dumps(result))
+            task = parse_task(payload)
+        except (ValueError, TypeError, KeyError) as exc:
+            return self.error(400, str(exc) if type(exc) is ValueError and str(exc) in (
+                "Enter a question of up to 20,000 characters",
+                "Only verified free OpenRouter models are supported",
+                "Only free Gemma 4 models are supported",
+                "Direct provider is not configured for verified free access",
+                "Choose a supported AI route",
+            ) else "Invalid chat request")
+        status, result = run_chat(task)
+        self.reply(status, "application/json", json.dumps(result))

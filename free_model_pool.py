@@ -2,6 +2,7 @@
 import json
 import os
 import random
+import re
 import urllib.request
 import urllib.error
 from connection_guard import guarded_open
@@ -10,9 +11,8 @@ from decimal import Decimal, InvalidOperation
 
 BASE = "https://openrouter.ai/api/v1/"
 MAX_WORKERS = 5
-FREE_ROUTER = "openrouter/free"
 
-def request(path, payload=None):
+def request(path, payload=None, *, timeout=20):
     key = os.getenv("OPENROUTER_API_KEY")
     if not key:
         raise ValueError("OpenRouter credential missing")
@@ -20,7 +20,7 @@ def request(path, payload=None):
     req = urllib.request.Request(BASE + path, headers=headers,
         data=None if payload is None else json.dumps(payload).encode())
     try:
-        with guarded_open(req, timeout=20) as res:
+        with guarded_open(req, timeout=timeout) as res:
             return json.load(res)
     except urllib.error.HTTPError as exc:
         raise ValueError("OpenRouter HTTP " + str(exc.code)) from None
@@ -47,33 +47,60 @@ def free_models(catalog):
         ids.add(model)
     return sorted(ids)
 
-def infer(model, prompt):
+AUTO_MODEL = "openrouter/free"
+
+def infer(model, prompt, *, timeout=None):
     try:
+        options = {} if timeout is None else {"timeout": timeout}
         data = request("chat/completions", {
-            "model": model, "messages": [{"role": "system", "content": "Answer the question directly and accurately. State uncertainty. Never claim actions you did not perform."}, {"role": "user", "content": prompt}],
-            "max_tokens": 2048, "stream": False,
-            "provider": {"allow_fallbacks": True, "data_collection": "deny",
+            "model": model, "messages": [{"role": "system", "content": "Answer directly and accurately. State uncertainty. Do not claim actions you did not perform."}, {"role": "user", "content": prompt}],
+            "max_tokens": 512, "stream": False,
+            "provider": {"allow_fallbacks": False, "data_collection": "deny",
                          "max_price": {"prompt": 0, "completion": 0, "request": 0}}
-        })
+        }, **options)
         actual = data.get("model", "")
-        if not actual or (model != FREE_ROUTER and actual not in (model, model.removesuffix(":free"))):
+        if model == AUTO_MODEL:
+            if not isinstance(actual, str) or not re.fullmatch(r"[a-zA-Z0-9._:/-]{1,180}", actual):
+                raise ValueError("Unexpected model returned")
+        elif actual != model:
             raise ValueError("Unexpected model returned")
-        if data.get("error") or data["choices"][0].get("finish_reason") in ("error", "content_filter"):
-            raise ValueError("Provider failed")
+        choice = data["choices"][0]
+        if data.get("error") or choice.get("finish_reason") in ("error", "content_filter"):
+            raise ValueError("Provider did not complete the answer")
         cost = (data.get("usage") or {}).get("cost")
         if cost is not None and Decimal(str(cost)) != 0:
-            raise ValueError("Nonzero cost reported")
-        answer = data["choices"][0]["message"]["content"]
+            raise ValueError("Nonzero provider cost reported")
+        answer = choice["message"]["content"]
         if isinstance(answer, list):
-            answer = "".join(part.get("text", "") for part in answer if isinstance(part, dict) and part.get("type") == "text")
+            answer = "".join(part["text"] for part in answer
+                             if isinstance(part, dict) and part.get("type") == "text"
+                             and isinstance(part.get("text"), str))
         if not isinstance(answer, str) or not answer.strip():
             raise ValueError("No text returned")
-        return {"model": actual, "ok": True, "text": answer.strip()}
-    except (ValueError, KeyError, IndexError, TypeError, InvalidOperation) as exc:
-        detail = str(exc)
-        if not detail.startswith("OpenRouter "):
-            detail = "Free model returned no usable answer"
-        return {"model": model, "ok": False, "error": detail}
+        return {"model": actual, "ok": True, "text": answer}
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError, InvalidOperation) as exc:
+        # Only predefined categories, never return raw upstream messages or credentials.
+        category = {
+            "OpenRouter HTTP 401": "OpenRouter authentication failed",
+            "OpenRouter HTTP 402": "OpenRouter credit or account limit reached; no paid fallback",
+            "OpenRouter HTTP 403": "OpenRouter denied this route",
+            "OpenRouter HTTP 404": "No eligible endpoint for this free model",
+            "OpenRouter HTTP 429": "OpenRouter free request limit reached",
+            "OpenRouter request failed": "OpenRouter connection or cooldown",
+            "Unexpected model returned": "OpenRouter returned a different model; result discarded",
+            "No text returned": "OpenRouter returned no text",
+            "Nonzero provider cost reported": "Unexpected cost reported; response blocked",
+        }.get(str(exc), "Free model did not return a usable response")
+        return {"model": model, "ok": False, "error": category}
+
+def execute_chat(prompt):
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
+        raise ValueError("Invalid prompt")
+    result = infer(AUTO_MODEL, prompt)
+    if not result["ok"]:
+        raise ValueError(result["error"])
+    return {"text": result["text"], "model": result["model"], "successful_models": 1}
+
 
 def execute_pool(prompt, count=5, selected=None):
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
@@ -102,12 +129,3 @@ def execute_pool(prompt, count=5, selected=None):
     return {"eligible_models": models, "results": results,
             "text": "\n\n".join(r["model"] + ":\n" + r.get("text", r.get("error", "")) for r in results),
             "successful_models": sum(r["ok"] for r in results)}
-
-
-def execute_chat(prompt):
-    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
-        raise ValueError("Invalid prompt")
-    result = infer(FREE_ROUTER, prompt)
-    if not result["ok"]:
-        raise ValueError(result["error"] + ". Free-only mode; no paid fallback.")
-    return {"text": result["text"], "model": result["model"], "successful_models": 1}
