@@ -73,8 +73,8 @@ class handler(BaseHTTPRequestHandler):
             if not available:
                 return self.error(503, "No eligible providers configured")
             report = schedule([Task(p, lambda _, p=p: call(p)) for p in available], max_workers=5)
-            answers = [v["result"]["text"] for v in report.values.values() if v.get("ok") and isinstance(v.get("result"), dict) and v["result"].get("text")]
-            result = {"ok": bool(answers), "result": {"text": "\n\n".join(answers)}} if answers else {"ok": False, "error": "No eligible provider returned text"}
+            answers = [p + ":\n" + v["result"]["text"] for p, v in report.values.items() if v.get("ok") and isinstance(v.get("result"), dict) and v["result"].get("text")]
+            result = {"ok": bool(answers), "result": {"text": "\n\n".join(answers), "attempted": available, "successful": [p for p,v in report.values.items() if v.get("ok")], "failed": [p for p in available if not report.values.get(p, {}).get("ok")]}} if answers else {"ok": False, "error": "No eligible provider returned text"}
         elif mode.startswith("model:"):
             result = execute({"kind": "free_pool", "prompt": prompt, "count": 1, "models": [mode[6:]]})
         elif mode in PROVIDERS:
