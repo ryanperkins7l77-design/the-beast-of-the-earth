@@ -26,6 +26,11 @@ class handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             return
+        if self.path == "/api/chat?provider_status=1":
+            states = status()
+            states["gemini"] = "configured_unverified_live" if os.getenv("GEMINI_API_KEY") and os.getenv("BEAST_GEMINI_ENABLED") == "1" else "disabled"
+            states["openrouter"] = "configured_unverified_live" if os.getenv("OPENROUTER_API_KEY") else "disabled"
+            return self.reply(200, "application/json", json.dumps(states))
         self.reply(200, "text/html; charset=utf-8", PAGE)
 
     def do_POST(self):
