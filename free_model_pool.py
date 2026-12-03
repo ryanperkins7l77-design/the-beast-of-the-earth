@@ -1,7 +1,8 @@
 """Free-only OpenRouter catalog and bounded parallel inference."""
 import json
 import os
-import random
+import time
+from adaptive_data_flow import catalog_cache, router
 import urllib.request
 import urllib.error
 from connection_guard import guarded_open
@@ -69,7 +70,8 @@ def execute_pool(prompt, count=5, selected=None):
         raise ValueError("Invalid prompt")
     if type(count) is not int or not 1 <= count <= MAX_WORKERS:
         raise ValueError("Pool size must be 1–5")
-    models = free_models(request("models").get("data", []))
+    models = catalog_cache.get(os.getenv("OPENROUTER_API_KEY", ""),
+                               lambda: free_models(request("models").get("data", [])))
     if not models:
         raise ValueError("No eligible free chat models found")
     if selected is not None:
@@ -77,17 +79,14 @@ def execute_pool(prompt, count=5, selected=None):
             raise ValueError("Selected model is not eligible")
         chosen = list(dict.fromkeys(selected))
     else:
-        # Prefer diverse model families; expose the entire eligible catalog.
-        groups = {}
-        for model in models:
-            groups.setdefault(model.split("/")[0], []).append(model)
-        families = list(groups)
-        random.shuffle(families)
-        chosen = [random.choice(groups[f]) for f in families[:count]]
-        rest = [m for m in models if m not in chosen]
-        chosen += random.sample(rest, min(count-len(chosen), len(rest)))
+        chosen = router.choose(models, count)
+    def measured_inference(model):
+        start = time.monotonic()
+        result = infer(model, prompt)
+        router.observe(model, time.monotonic()-start, result.get("ok", False))
+        return result
     # The native chat pool uses the accelerator, with no automatic provider retries.
-    report = schedule([Task(model, lambda _inputs, model=model: infer(model, prompt))
+    report = schedule([Task(model, lambda _inputs, model=model: measured_inference(model))
                        for model in chosen], max_workers=min(count, MAX_WORKERS))
     results = [report.values.get(model, {"model": model, "ok": False,
                 "error": "Free inference unavailable"}) for model in chosen]
