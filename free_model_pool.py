@@ -61,13 +61,13 @@ def infer(model, prompt, eligible=None):
         data = request("chat/completions", {
             "model": model, "messages": [{"role": "user", "content": prompt}],
             "max_tokens": 512, "stream": False,
-            "provider": {"allow_fallbacks": False, "data_collection": "deny",
+            "provider": {"allow_fallbacks": model == "openrouter/free", "data_collection": "deny",
                          "max_price": {"prompt": 0, "completion": 0, "request": 0}}
         })
         actual = data.get("model", "")
         # OpenRouter may report the resolved model without the :free suffix.
-        # The explicit zero-price ceiling and disabled provider fallback remain mandatory.
-        allowed = (model, model.removesuffix(":free")) if model != "openrouter/free" else tuple(eligible or ())
+        # The explicit zero-price ceiling and data policy remain mandatory.
+        allowed = (model, model.removesuffix(":free")) if model != "openrouter/free" else tuple(eligible or ()) + tuple(m.removesuffix(":free") for m in (eligible or ()))
         if actual not in allowed:
             raise ValueError("Unexpected model returned")
         answer = data["choices"][0]["message"]["content"]
