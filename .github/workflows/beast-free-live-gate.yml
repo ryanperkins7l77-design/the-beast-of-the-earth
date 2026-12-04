@@ -1,6 +1,15 @@
-name: Beast free live acceptance
+name: Beast 5x online-only acceptance
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "Online single-call Gemini smoke or full live benchmark"
+        type: choice
+        options:
+          - gemini_smoke
+          - benchmark
+        default: gemini_smoke
+        required: true
   # Manual live runs only: a source push must not replay a rate-limited workload.
 permissions:
   contents: read
@@ -17,6 +26,7 @@ jobs:
           persist-credentials: false
       - name: Bounded free inference comparison
         env:
+          BEAST_ACCEPTANCE_MODE: ${{ inputs.mode }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_FREE_MODEL: ${{ vars.GROQ_FREE_MODEL }}
@@ -76,29 +86,6 @@ jobs:
                   required += ("CLOUDFLARE_ACCOUNT_ID",)
               report_config(provider, required, (prefix + "_FREE_ONLY_VERIFIED",))
           prompt = "What is 17 plus 25? Reply with the number only."
-          # Prefer previously successful routes, then discover currently eligible
-          # zero-price text routes using the authenticated catalog. No paid fallback.
-          proven = ",".join(SAVED_FREE_MODELS)
-          requested = list(dict.fromkeys(m.strip() for m in (os.getenv("BEAST_BENCHMARK_OPENROUTER_MODELS") or proven).split(",") if m.strip()))
-          routes = []
-          identities = set()
-          def add(label, model, call):
-              identity = model.removesuffix(":free").lower()
-              if identity and identity not in identities:
-                  identities.add(identity)
-                  routes.append((label, call))
-          if os.getenv("OPENROUTER_API_KEY"):
-              try:
-                  eligible = set(free_models(request("models/user").get("data", [])))
-              except ValueError:
-                  eligible = set()
-                  print("OpenRouter catalog unavailable; no OpenRouter inference will be attempted")
-              candidates = requested if os.getenv("BEAST_BENCHMARK_OPENROUTER_MODELS") else list(dict.fromkeys(requested + sorted(eligible)))
-              for m in candidates:
-                  if len(routes) >= 5:
-                      break
-                  if m in eligible and not m.startswith("~") and not any(x in m.lower() for x in ("toolcall", "embedding", "moderation", "openrouter/free")):
-                      add("openrouter:" + m, m, lambda m=m: infer(m, prompt))
           gemini_eligible = (
               bool(os.getenv("GEMINI_API_KEY")) and
               os.getenv("BEAST_GEMINI_ENABLED") == "1" and
@@ -106,17 +93,6 @@ jobs:
               bool(os.getenv("GEMINI_MODEL"))
           )
           print("Gemini eligibility:", "configured" if gemini_eligible else "blocked: credential, model, enablement or verified zero-spend limit missing")
-          if gemini_eligible:
-              m = os.environ["GEMINI_MODEL"]
-              add("gemini:" + m, "google/" + m, lambda: {"ok": True, **gemini({"prompt": prompt})})
-          for p, state in status().items():
-              if state == "configured_unverified_live":
-                  _, _, m = settings(p)
-                  add(p + ":" + m, m, lambda p=p: {"ok": True, **direct_infer(p, prompt)})
-          print("Eligible configured routes:", len(routes))
-          for label, _ in routes:
-              print("Candidate", label)
-          cohort = routes[:5]
           def checked(label, call):
               import re, urllib.error
               def safe_error(error):
@@ -167,14 +143,53 @@ jobs:
                   return {"ok": False, "error": "Network failure"}
               except Exception as exc:
                   return {"ok": False, "error": safe_error(exc)}
-          # A partial cohort can demonstrate live provider connectivity, never full acceptance.
-          if len(cohort) < 5:
-              for label, call in cohort:
-                  value = checked(label, call)
-                  print("Partial live acceptance", label, "PASS" if value["ok"] else value["error"])
-                  if not value["ok"]:
+          mode = os.getenv("BEAST_ACCEPTANCE_MODE", "gemini_smoke")
+          if mode == "gemini_smoke":
+              if not gemini_eligible:
+                  raise SystemExit("BLOCKED: explicit free Gemini configuration required; no requests made")
+              value = checked("gemini", lambda: {"ok": True, **gemini({"prompt": prompt})})
+              if not value.get("ok") or not value.get("model"):
+                  raise SystemExit("Gemini smoke failed: " + value.get("error", "Missing resolved model"))
+              print("Gemini live smoke PASS; not a 5x benchmark")
+              raise SystemExit(0)
+          if mode != "benchmark":
+              raise SystemExit("Unknown acceptance mode; no requests made")
+          # Prefer previously successful routes, then discover currently eligible
+          # zero-price text routes using the authenticated catalog. No paid fallback.
+          proven = ",".join(SAVED_FREE_MODELS)
+          requested = list(dict.fromkeys(m.strip() for m in (os.getenv("BEAST_BENCHMARK_OPENROUTER_MODELS") or proven).split(",") if m.strip()))
+          routes = []
+          identities = set()
+          def add(label, model, call):
+              identity = model.removesuffix(":free").lower()
+              if identity and identity not in identities:
+                  identities.add(identity)
+                  routes.append((label, call))
+          if os.getenv("OPENROUTER_API_KEY"):
+              try:
+                  eligible = set(free_models(request("models/user").get("data", [])))
+              except ValueError:
+                  eligible = set()
+                  print("OpenRouter catalog unavailable; no OpenRouter inference will be attempted")
+              candidates = requested if os.getenv("BEAST_BENCHMARK_OPENROUTER_MODELS") else list(dict.fromkeys(requested + sorted(eligible)))
+              for m in candidates:
+                  if len(routes) >= 5:
                       break
-              raise SystemExit("BLOCKED: fewer than five distinct eligible free routes; full benchmark not attempted")
+                  if m in eligible and not m.startswith("~") and not any(x in m.lower() for x in ("toolcall", "embedding", "moderation", "openrouter/free")):
+                      add("openrouter:" + m, m, lambda m=m: infer(m, prompt))
+          if gemini_eligible:
+              m = os.environ["GEMINI_MODEL"]
+              add("gemini:" + m, "google/" + m, lambda: {"ok": True, **gemini({"prompt": prompt})})
+          for p, state in status().items():
+              if state == "configured_unverified_live":
+                  _, _, m = settings(p)
+                  add(p + ":" + m, m, lambda p=p: {"ok": True, **direct_infer(p, prompt)})
+          print("Eligible configured routes:", len(routes))
+          for label, _ in routes:
+              print("Candidate", label)
+          cohort = routes[:5]
+          if len(cohort) < 5:
+              raise SystemExit("BLOCKED: fewer than five distinct eligible free routes; no generation attempted")
           # Three matched batches per mode, 45 generation calls maximum.
           # Existing runner baseline measures its five-worker dispatch over the
           # exact same guarded live inference functions, not its HTTP/API wrapper.
