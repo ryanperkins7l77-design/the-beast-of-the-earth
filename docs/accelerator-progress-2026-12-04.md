@@ -15,3 +15,10 @@
 ## Latest verified regression
 - Candidate regression run 47311638416: PASSED. Python syntax, browser JavaScript syntax, isolated regression tests and runner verification all succeeded. https://github.com/ryanperkins7l77-design/the-beast-of-the-earth/actions/runs/47311638416
 - Regression gate closed for commit d3821c60030a6471d8bacdfeb3d951e433d5c5fe. Live five-worker concurrence, measured 5× speedup and production release remain unverified.
+
+## Live-provider readiness diagnostic — 2026-12-04 10:01 UTC
+- Commit 06e8e1abd90f141aab7e093de59064b108369e25 adds read-only preflight on relevant workflow changes. Run 47311971453 PASSED; no generation attempted. https://github.com/ryanperkins7l77-design/the-beast-of-the-earth/actions/runs/47311971453
+- Actual configuration: OpenRouter credential ready, five catalog-eligible models, zero independently configured routes in cohort. Gemini credential present but GEMINI_MODEL, BEAST_GEMINI_ENABLED and GEMINI_FREE_ONLY_VERIFIED variables absent; all nine additional direct providers missing credential/model/free-only configuration (Cloudflare also lacks account ID). This is benchmark configuration, not a new Gemini authentication failure.
+- Regression tests for read-only preflight PASSED: https://github.com/ryanperkins7l77-design/the-beast-of-the-earth/actions/runs/47311996935
+- Commit ed461beca7ed1528409c5513ba9ff0d21a95bd0a supplies previously verified default Gemini model; preserves explicit enablement and free-only eligibility gates. Latest recheck queued at time of checkpoint: https://github.com/ryanperkins7l77-design/the-beast-of-the-earth/actions/runs/47312086222 . No secret replacement or unsupported billing attestation performed.
+- Remaining: authorized independent free-provider configuration, live five-call acceptance, sustained benchmark, reviewed production release. GitHub connector does not expose repository-variable writes or manual workflow dispatch; do not claim those actions were completed.
