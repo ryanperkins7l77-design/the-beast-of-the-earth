@@ -35,6 +35,16 @@ class PWATests(unittest.TestCase):
     def test_file_vault_wiring(self):
         for marker in ('id="savedPanel"', 'indexedDB.open', 'saveOriginal(file)', 'tx.oncomplete', 'MAX_TOTAL', 'downloadSaved', 'removeSaved', 'readForChat(record.blob', 'navigator.storage?.persist'):
             self.assertIn(marker, PAGE)
+    def test_no_sidebar_launcher_or_floating_drawer(self):
+        # User requirement: no circular sidebar launcher at the screen edge.
+        for marker in ("mainMenu", "sideBackdrop", "Open sidebar", "document.createElement('aside')", "#sidePanel{position:fixed"):
+            self.assertNotIn(marker, PAGE)
+        for marker in ("options.id='topOptions'", "document.createElement('summary')",
+                       "side.id='topOptionsPanel'", "options.append(side)",
+                       "main>header>#topOptions>summary{position:static",
+                       "main>header>button{display:none!important}"):
+            self.assertIn(marker, PAGE)
+
     def test_unknown_asset(self):
         self.assertIsNone(asset("invalid"))
 if __name__ == "__main__":
