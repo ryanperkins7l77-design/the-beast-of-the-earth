@@ -18,7 +18,7 @@ concurrency:
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -55,15 +55,16 @@ jobs:
           POLLINATIONS_FREE_ONLY_VERIFIED: ${{ vars.POLLINATIONS_FREE_ONLY_VERIFIED }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
-          # Explicit disable still wins; otherwise verified free eligibility enables CI Gemini.
-          BEAST_GEMINI_ENABLED: ${{ vars.BEAST_GEMINI_ENABLED || vars.GEMINI_FREE_ONLY_VERIFIED || '1' }}
-          # Account owner confirmed free-tier eligibility; explicit repository override wins.
-          GEMINI_FREE_ONLY_VERIFIED: ${{ vars.GEMINI_FREE_ONLY_VERIFIED || '1' }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          # Fail closed: both flags and the exact approved model must be explicitly configured.
+          BEAST_GEMINI_ENABLED: ${{ vars.BEAST_GEMINI_ENABLED }}
+          GEMINI_FREE_ONLY_VERIFIED: ${{ vars.GEMINI_FREE_ONLY_VERIFIED }}
           BEAST_BENCHMARK_OPENROUTER_MODELS: ${{ vars.BEAST_BENCHMARK_OPENROUTER_MODELS }}
         run: |
           python3 - <<'PY'
-          import os, time
+          import os, time, statistics
+          from unittest.mock import patch
+          import beast_runner
           from free_model_pool import free_models, request, infer
           from direct_providers import PROVIDERS, status, settings, infer as direct_infer
           from beast_runner import gemini
@@ -113,24 +114,6 @@ jobs:
           if gemini_eligible:
               m = os.environ["GEMINI_MODEL"]
               add("gemini:" + m, "google/" + m, lambda: {"ok": True, **gemini({"prompt": prompt})})
-              # Additional documented free-tier text models, same owner-verified project.
-              # Use the shared connection guard for quota/cooldown enforcement.
-              import json, urllib.request
-              from connection_guard import guarded_open
-              def extra_gemini(model):
-                  url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"
-                  payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"maxOutputTokens": 512}}
-                  req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": os.environ["GEMINI_API_KEY"]})
-                  with guarded_open(req, timeout=45) as response:
-                      data = json.load(response)
-                  parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-                  text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
-                  actual = data.get("modelVersion", model)
-                  if actual != model:
-                      return {"ok": False, "error": "Unexpected resolved model"}
-                  return {"ok": bool(text.strip()), "model": actual, "text": text}
-              for extra in ("gemini-3.1-flash-lite", "gemini-3-flash-preview"):
-                  add("gemini:" + extra, "google/" + extra, lambda extra=extra: extra_gemini(extra))
           for p, state in status().items():
               if state == "configured_unverified_live":
                   _, _, m = settings(p)
@@ -138,15 +121,6 @@ jobs:
           print("Eligible configured routes:", len(routes))
           for label, _ in routes:
               print("Candidate", label)
-          if len(routes) < 5 and gemini_eligible:
-              # Separate bounded smoke test; never count as a five-model benchmark.
-              try:
-                  smoke = gemini({"prompt": prompt})
-                  print("Gemini live smoke:", "PASS" if smoke.get("text", "").strip() == "42" else "FAIL")
-              except Exception as exc:
-                  import re
-                  match = re.search(r"Gemini HTTP status ([0-9]{3})", str(exc))
-                  print("Gemini live smoke: FAIL", "HTTP " + match.group(1) if match else "provider unavailable")
           assert len(routes) >= 5, "BLOCKED: fewer than five distinct eligible free routes; full benchmark not attempted"
           cohort = routes[:5]
           def checked(label, call):
@@ -155,8 +129,15 @@ jobs:
                   match = re.search(r"(?:OpenRouter HTTP|Gemini HTTP status|HTTP Error|HTTP)\s+(\d{3})", str(error))
                   if match:
                       return "HTTP " + match.group(1)
-                  if "model unavailable" in str(error).lower():
-                      return "Model unavailable"
+                  low = str(error).lower()
+                  if "model unavailable" in low or "unexpected" in low:
+                      return "Model unavailable or mismatched"
+                  if "temporarily isolated" in low or "cooldown" in low:
+                      return "Provider cooldown"
+                  if "network" in low or "request failed" in low:
+                      return "Network or guarded connection failure"
+                  if "quota" in low:
+                      return "Quota or free inference unavailable"
                   if "no text" in str(error).lower():
                       return "Empty response"
                   return "Provider unavailable"
@@ -170,29 +151,63 @@ jobs:
                   return {"ok": False, "error": "Incorrect answer format or value"}
               except urllib.error.HTTPError as exc:
                   return {"ok": False, "error": "HTTP " + str(exc.code)}
+              except TimeoutError:
+                  return {"ok": False, "error": "Timeout"}
+              except urllib.error.URLError:
+                  return {"ok": False, "error": "Network failure"}
               except Exception as exc:
                   return {"ok": False, "error": safe_error(exc)}
-          start = time.monotonic()
-          serial = []
-          for label, call in cohort:
-              value = checked(label, call)
-              print("Serial", label, "PASS" if value["ok"] else value["error"])
-              serial.append(value)
-              if not value["ok"] and value["error"] in ("HTTP 429", "HTTP 401", "HTTP 402", "HTTP 403", "Provider unavailable"):
-                  break  # Do not probe further on rate limits, authorization or uncertain availability.
-          serial_seconds = time.monotonic() - start
-          assert len(serial) == 5 and all(v["ok"] for v in serial), "Five correct serial responses required; no retries"
-          start = time.monotonic()
-          report = schedule([Task(label, lambda _, label=label, call=call: checked(label, call)) for label, call in cohort], max_workers=5)
-          parallel_seconds = time.monotonic() - start
-          for label, _ in cohort:
-              print("Parallel", label, "PASS" if report.values.get(label, {}).get("ok") else report.values.get(label, {}).get("error", "FAIL"))
-          assert all(report.values.get(label, {}).get("ok") for label, _ in cohort), "Parallel inference failed"
+          # Three matched batches per mode, 45 generation calls maximum.
+          # Existing runner baseline measures its five-worker dispatch over the
+          # exact same guarded live inference functions, not its HTTP/API wrapper.
+          # No retries, paid fallback, credential rotation or cooldown bypass.
           def canonical(value):
               return value.get("model", "").removesuffix(":free").lower()
-          assert len({canonical(v) for v in serial}) == 5 and all(canonical(v) for v in serial), "Five distinct serial model IDs required"
-          assert {canonical(v) for v in serial} == {canonical(v) for v in report.values.values()}, "Serial and parallel models must match"
-          speedup = serial_seconds / parallel_seconds
-          print("Serial seconds:", serial_seconds, "Parallel seconds:", parallel_seconds, "Speedup:", speedup)
-          assert speedup >= 5.0, "Measured speedup below the required 5x threshold"
+          def serial_batch():
+              values = []
+              for label, call in cohort:
+                  value = checked(label, call)
+                  print("Serial", label, "PASS" if value["ok"] else value["error"])
+                  assert value["ok"], "Serial inference failed; stopping without retry"
+                  values.append(value)
+              return values
+          def accelerated_batch():
+              report = schedule([Task(label, lambda _, label=label, call=call: checked(label, call)) for label, call in cohort], max_workers=5)
+              return [report.values.get(label, {"ok": False, "error": "Scheduler failure"}) for label, _ in cohort]
+          def existing_batch():
+              calls = dict(cohort)
+              def dispatch(task):
+                  label = task["id"]
+                  return checked(label, calls[label])
+              with patch.object(beast_runner, "execute", dispatch):
+                  return beast_runner.run([{"id": label} for label, _ in cohort])
+          modes = {"serial": serial_batch, "existing": existing_batch, "accelerated": accelerated_batch}
+          timings = {mode: [] for mode in modes}
+          expected = None
+          orders = (("serial", "existing", "accelerated"),
+                    ("existing", "accelerated", "serial"),
+                    ("accelerated", "serial", "existing"))
+          for round_number, order in enumerate(orders, 1):
+              for mode in order:
+                  start = time.monotonic()
+                  values = modes[mode]()
+                  elapsed = time.monotonic() - start
+                  for (label, _), value in zip(cohort, values):
+                      print("Round", round_number, mode, label, "PASS" if value.get("ok") else value.get("error", "FAIL"))
+                  assert len(values) == 5 and all(v.get("ok") for v in values), "Inference failed; no further batches or retries"
+                  ids = tuple(canonical(v) for v in values)
+                  assert all(ids) and len(set(ids)) == 5, "Five distinct resolved model IDs required"
+                  if expected is None:
+                      expected = ids
+                  assert ids == expected, "Resolved model mismatch across modes"
+                  timings[mode].append(elapsed)
+                  print("Round", round_number, mode, "seconds", elapsed)
+          med = {mode: statistics.median(times) for mode, times in timings.items()}
+          serial_speedup = sum(timings["serial"]) / sum(timings["accelerated"])
+          existing_speedup = sum(timings["existing"]) / sum(timings["accelerated"])
+          print("Median seconds:", med)
+          print("Sustained serial-to-accelerated speedup:", serial_speedup)
+          print("Sustained existing-five-worker-to-accelerated speedup:", existing_speedup)
+          assert serial_speedup >= 5.0, "Measured speedup below 5x serial threshold"
+          assert existing_speedup >= 5.0, "Measured speedup below 5x existing Beast threshold"
           PY
