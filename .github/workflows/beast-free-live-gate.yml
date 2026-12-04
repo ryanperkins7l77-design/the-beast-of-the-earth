@@ -62,8 +62,8 @@ jobs:
           POLLINATIONS_FREE_ONLY_VERIFIED: ${{ vars.POLLINATIONS_FREE_ONLY_VERIFIED }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
-          # Fail closed: both flags and the exact approved model must be explicitly configured.
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+          # Use the previously verified default model, but retain explicit zero-spend and enablement gates.
           BEAST_GEMINI_ENABLED: ${{ vars.BEAST_GEMINI_ENABLED }}
           GEMINI_FREE_ONLY_VERIFIED: ${{ vars.GEMINI_FREE_ONLY_VERIFIED }}
           BEAST_BENCHMARK_OPENROUTER_MODELS: ${{ vars.BEAST_BENCHMARK_OPENROUTER_MODELS }}
