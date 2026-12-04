@@ -1,17 +1,21 @@
 name: Beast 5x online-only acceptance
 on:
+  push:
+    branches: [fix/accelerator-diagnostics-20261204]
+    paths: ['.github/workflows/beast-free-live-gate.yml']
   workflow_dispatch:
     inputs:
       mode:
         description: "Online Gemini smoke, five-route concurrency check, or full benchmark"
         type: choice
         options:
+          - preflight
           - gemini_smoke
           - concurrency_smoke
           - benchmark
-        default: gemini_smoke
+        default: preflight
         required: true
-  # Manual live runs only: a source push must not replay a rate-limited workload.
+  # Pushes run read-only preflight. Generation requires explicit manual mode.
 permissions:
   contents: read
 concurrency:
@@ -27,7 +31,7 @@ jobs:
           persist-credentials: false
       - name: Bounded free inference comparison
         env:
-          BEAST_ACCEPTANCE_MODE: ${{ inputs.mode }}
+          BEAST_ACCEPTANCE_MODE: ${{ github.event_name == 'push' && 'preflight' || inputs.mode }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_FREE_MODEL: ${{ vars.GROQ_FREE_MODEL }}
@@ -153,7 +157,7 @@ jobs:
                   raise SystemExit("Gemini smoke failed: " + value.get("error", "Missing resolved model"))
               print("Gemini live smoke PASS; not a 5x benchmark")
               raise SystemExit(0)
-          if mode not in ("concurrency_smoke", "benchmark"):
+          if mode not in ("preflight", "concurrency_smoke", "benchmark"):
               raise SystemExit("Unknown acceptance mode; no requests made")
           # Prefer previously successful routes, then discover currently eligible
           # zero-price text routes using the authenticated catalog. No paid fallback.
@@ -191,6 +195,14 @@ jobs:
           for label, _ in routes:
               print("Candidate", label)
           cohort = routes[:5]
+          if mode == "preflight":
+              # No token generation: inventory only, even on insufficient routes.
+              independent = sum(not label.startswith("openrouter:") for label, _ in cohort)
+              print("Configured independent routes in cohort:", independent)
+              print("Configured shared OpenRouter routes in cohort:", len(cohort) - independent)
+              print("Five-route preflight:", "ELIGIBLE; live capacity unverified" if len(cohort) == 5 else "BLOCKED; insufficient configured routes")
+              print("Read-only preflight complete; no inference attempted")
+              raise SystemExit(0)
           if len(cohort) < 5:
               raise SystemExit("BLOCKED: fewer than five distinct eligible free routes; no generation attempted")
           if mode == "concurrency_smoke":
