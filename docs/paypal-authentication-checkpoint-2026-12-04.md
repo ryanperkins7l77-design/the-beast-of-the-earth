@@ -11,3 +11,12 @@
 - Automated payment verification and fulfillment remain unverified.
 
 No credential values are stored in this record.
+
+
+## Latest verified checkpoint — 2026-12-04 14:58:58 CST
+- LIVE PAYPAL OAUTH: PASSED. GitHub run 47424019379, job 145359705560, workflow commit b2fab7a612211648dde833b5477e96003467a764.
+- Evidence: `PASS: live PayPal OAuth token issued; no charge initiated.`
+- Previous failure isolated to unavailable PAYPAL_CLIENT_ID binding; existing PAYPAL_CLIENT_SECRET was available. Public client ID fallback corrected authentication. No secret values recorded here.
+- This supersedes earlier authentication failures. Do not repeat credential setup or authentication testing absent a relevant change.
+- Payment transaction verification and payment-linked fulfillment remain unverified; OAuth alone does not prove either.
+- Evidence: https://github.com/ryanperkins7l77-design/the-beast-of-the-earth/actions/runs/47424019379
