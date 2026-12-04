@@ -12,23 +12,33 @@ from decimal import Decimal, InvalidOperation
 
 BASE = "https://openrouter.ai/api/v1/"
 MAX_WORKERS = 5
-# Saved from authenticated catalog, 2026-12-03. First two passed live inference;
-# Gemma 26B returned HTTP 429; remaining two were not attempted.
+# Latest live evidence (2026-12-04, run 47312338623).
+# Prefer the successful route; catalog presence alone does not prove inference.
 SAVED_FREE_MODELS = (
-    "baidu/ernie-5.5-flash-preview:free",
     "recursive/flint-v1.1:free",
+)
+# A catalog-listed model returned 404. Exclude it from explicit routing until
+# separately reverified. A 429 is temporary capacity pressure, not retirement.
+UNAVAILABLE_MODELS = frozenset({"liquid/lfm-3-1.7b:free"})
+RECENTLY_THROTTLED_MODELS = frozenset({
+    "baidu/ernie-5.5-flash-preview:free",
     "google/gemma-4-26b-a4b-it:free",
     "google/gemma-4-31b-it:free",
-    "liquid/lfm-3-1.7b:free",
-)
+})
 
 def select_saved_models(eligible, count):
     # A saved ID is not authorization: intersect with current zero-price catalog.
+    eligible = [m for m in eligible if m not in UNAVAILABLE_MODELS]
     approved = [m for m in SAVED_FREE_MODELS if m in eligible]
     if len(approved) >= count:
         return approved[:count]
     remaining = [m for m in eligible if m not in approved]
-    return approved + router.choose(remaining, count-len(approved))
+    preferred = [m for m in remaining if m not in RECENTLY_THROTTLED_MODELS]
+    selected = router.choose(preferred, count-len(approved)) if preferred else []
+    needed = count-len(approved)-len(selected)
+    if needed > 0:
+        selected += router.choose([m for m in remaining if m in RECENTLY_THROTTLED_MODELS], needed)
+    return approved + selected
 
 def request(path, payload=None):
     key = os.getenv("OPENROUTER_API_KEY")
@@ -63,7 +73,7 @@ def free_models(catalog):
         model = m.get("id", "")
         pricing = m.get("pricing") or {}
         arch = m.get("architecture") or {}
-        if not isinstance(model, str) or not model.endswith(":free"):
+        if not isinstance(model, str) or not model.endswith(":free") or model in UNAVAILABLE_MODELS:
             continue
         if "text" not in arch.get("input_modalities", []) or "text" not in arch.get("output_modalities", []):
             continue
@@ -78,6 +88,8 @@ def free_models(catalog):
     return sorted(ids)
 
 def infer(model, prompt, eligible=None):
+    if model in UNAVAILABLE_MODELS:
+        return {"model": model, "ok": False, "error": "Model quarantined after live HTTP 404"}
     try:
         data = request("chat/completions", {
             "model": model, "messages": [{"role": "user", "content": prompt}],
