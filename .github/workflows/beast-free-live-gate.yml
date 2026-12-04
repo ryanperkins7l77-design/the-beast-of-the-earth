@@ -15,7 +15,8 @@ on:
           - benchmark
         default: preflight
         required: true
-  # Pushes run read-only preflight. Generation requires explicit manual mode.
+  # Ordinary pushes run read-only preflight. Only the explicitly authorized
+  # maintenance commit runs a bounded five-call smoke; no retries or paid fallback.
 permissions:
   contents: read
 concurrency:
@@ -31,7 +32,7 @@ jobs:
           persist-credentials: false
       - name: Bounded free inference comparison
         env:
-          BEAST_ACCEPTANCE_MODE: ${{ github.event_name == 'push' && 'preflight' || inputs.mode }}
+          BEAST_ACCEPTANCE_MODE: ${{ github.event_name == 'push' && (github.event.head_commit.message == 'Authorize one bounded free-only concurrency acceptance run 2026-12-04' && 'concurrency_smoke' || 'preflight') || inputs.mode }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_FREE_MODEL: ${{ vars.GROQ_FREE_MODEL }}
