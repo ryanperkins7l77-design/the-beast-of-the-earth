@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from free_model_pool import free_models, execute_pool, SAVED_FREE_MODELS, select_saved_models, infer
+from free_model_pool import free_models, execute_pool, SAVED_FREE_MODELS, select_saved_models, infer, UNAVAILABLE_MODELS, RECENTLY_THROTTLED_MODELS
 
 def model(name, prompt="0", completion="0"):
     return {"id": name, "pricing":{"prompt":prompt,"completion":completion},
@@ -45,6 +45,20 @@ class PoolTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("openrouter_free_tier_per_day", result["error"])
         self.assertEqual(req.call_count, 1)
+    @patch("free_model_pool.request")
+    def test_unavailable_route_never_requested(self, req):
+        unavailable = next(iter(UNAVAILABLE_MODELS))
+        self.assertEqual(free_models([model(unavailable), model("a/x:free")]), ["a/x:free"])
+        self.assertEqual(select_saved_models([unavailable, "a/x:free"], 5), ["a/x:free"])
+        self.assertFalse(infer(unavailable, "Public test")["ok"])
+        req.assert_not_called()
+
+    def test_recent_throttle_is_deprioritized_not_retired(self):
+        throttled = sorted(RECENTLY_THROTTLED_MODELS)[0]
+        eligible = [throttled, SAVED_FREE_MODELS[0], "a/x:free"]
+        self.assertEqual(select_saved_models(eligible, 2), [SAVED_FREE_MODELS[0], "a/x:free"])
+        self.assertEqual(select_saved_models(eligible, 3), [SAVED_FREE_MODELS[0], "a/x:free", throttled])
+
     def test_bound(self):
         with self.assertRaises(ValueError):
             execute_pool("Public test",6)
