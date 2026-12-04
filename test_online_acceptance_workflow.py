@@ -91,5 +91,27 @@ class OnlineAcceptanceTests(unittest.TestCase):
         self.gemini.assert_not_called()
         self.no_other_inference()
 
+    def test_independent_routes_precede_shared_openrouter(self):
+        self.env.update({"BEAST_ACCEPTANCE_MODE": "concurrency_smoke",
+                         "OPENROUTER_API_KEY": "synthetic-not-a-real-key"})
+        self.modules["free_model_pool"].free_models = lambda _: ["example/model:free"]
+        self.modules["free_model_pool"].SAVED_FREE_MODELS = ("example/model:free",)
+        self.modules["direct_providers"].status = lambda: {"groq": "configured_unverified_live"}
+        self.modules["direct_providers"].settings = Mock(return_value=("https://example.invalid", "dummy", "direct-model"))
+        code, output = self.execute()
+        self.assertIn("fewer than five distinct eligible free routes", code)
+        self.assertLess(output.index("Candidate gemini:"), output.index("Candidate openrouter:"))
+        self.assertLess(output.index("Candidate groq:"), output.index("Candidate openrouter:"))
+        self.gemini.assert_not_called()
+        self.direct.assert_not_called()
+        self.infer.assert_not_called()
+
+    def test_concurrency_check_requires_five_routes(self):
+        self.env["BEAST_ACCEPTANCE_MODE"] = "concurrency_smoke"
+        code, _ = self.execute()
+        self.assertIn("fewer than five distinct eligible free routes", code)
+        self.gemini.assert_not_called()
+        self.no_other_inference()
+
 if __name__ == "__main__":
     unittest.main()
