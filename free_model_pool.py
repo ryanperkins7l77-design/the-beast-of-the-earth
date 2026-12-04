@@ -12,6 +12,23 @@ from decimal import Decimal, InvalidOperation
 
 BASE = "https://openrouter.ai/api/v1/"
 MAX_WORKERS = 5
+# Saved from authenticated catalog, 2026-12-03. First two passed live inference;
+# Gemma 26B returned HTTP 429; remaining two were not attempted.
+SAVED_FREE_MODELS = (
+    "baidu/ernie-5.5-flash-preview:free",
+    "recursive/flint-v1.1:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "google/gemma-4-31b-it:free",
+    "liquid/lfm-3-1.7b:free",
+)
+
+def select_saved_models(eligible, count):
+    # A saved ID is not authorization: intersect with current zero-price catalog.
+    approved = [m for m in SAVED_FREE_MODELS if m in eligible]
+    if len(approved) >= count:
+        return approved[:count]
+    remaining = [m for m in eligible if m not in approved]
+    return approved + router.choose(remaining, count-len(approved))
 
 def request(path, payload=None):
     key = os.getenv("OPENROUTER_API_KEY")
@@ -33,7 +50,11 @@ def request(path, payload=None):
             except (ValueError, TypeError, AttributeError, OSError):
                 pass
         raise ValueError("OpenRouter HTTP " + str(exc.code) + source) from None
-    except (urllib.error.URLError, TimeoutError, ValueError):
+    except ValueError as exc:
+        if str(exc) == "Provider temporarily isolated after connection failure":
+            raise ValueError("OpenRouter cooldown active") from None
+        raise ValueError("OpenRouter request failed") from None
+    except (urllib.error.URLError, TimeoutError):
         raise ValueError("OpenRouter request failed") from None
 
 def free_models(catalog):
@@ -76,7 +97,7 @@ def infer(model, prompt, eligible=None):
         return {"model": actual, "ok": True, "text": answer}
     except (ValueError, KeyError, IndexError, TypeError) as exc:
         detail = str(exc)
-        safe = detail if re.fullmatch(r"OpenRouter HTTP [0-9]{3}(?: \((?:openrouter_free_tier_per_minute|openrouter_free_tier_per_day|upstream_provider_shared_pool)\))?", detail) else "Free inference unavailable or quota exhausted"
+        safe = detail if detail == "OpenRouter cooldown active" or re.fullmatch(r"OpenRouter HTTP [0-9]{3}(?: \((?:openrouter_free_tier_per_minute|openrouter_free_tier_per_day|upstream_provider_shared_pool)\))?", detail) else "Free inference unavailable or quota exhausted"
         return {"model": model, "ok": False, "error": safe}
 
 def execute_pool(prompt, count=5, selected=None):
@@ -85,7 +106,7 @@ def execute_pool(prompt, count=5, selected=None):
     if type(count) is not int or not 1 <= count <= MAX_WORKERS:
         raise ValueError("Pool size must be 1–5")
     models = catalog_cache.get(os.getenv("OPENROUTER_API_KEY", ""),
-                               lambda: free_models(request("models").get("data", [])))
+                               lambda: free_models(request("models/user").get("data", [])))
     if not models:
         raise ValueError("No eligible free chat models found")
     if selected is not None:
@@ -93,7 +114,7 @@ def execute_pool(prompt, count=5, selected=None):
             raise ValueError("Selected model is not eligible")
         chosen = list(dict.fromkeys(selected))
     else:
-        chosen = router.choose(models, count)
+        chosen = select_saved_models(models, count)
     def measured_inference(model):
         start = time.monotonic()
         result = infer(model, prompt)
