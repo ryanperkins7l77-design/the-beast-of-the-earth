@@ -57,8 +57,9 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
           # Explicit disable still wins; otherwise verified free eligibility enables CI Gemini.
-          BEAST_GEMINI_ENABLED: ${{ vars.BEAST_GEMINI_ENABLED || vars.GEMINI_FREE_ONLY_VERIFIED || '0' }}
-          GEMINI_FREE_ONLY_VERIFIED: ${{ vars.GEMINI_FREE_ONLY_VERIFIED || '0' }}
+          BEAST_GEMINI_ENABLED: ${{ vars.BEAST_GEMINI_ENABLED || vars.GEMINI_FREE_ONLY_VERIFIED || '1' }}
+          # Account owner confirmed free-tier eligibility; explicit repository override wins.
+          GEMINI_FREE_ONLY_VERIFIED: ${{ vars.GEMINI_FREE_ONLY_VERIFIED || '1' }}
           BEAST_BENCHMARK_OPENROUTER_MODELS: ${{ vars.BEAST_BENCHMARK_OPENROUTER_MODELS }}
         run: |
           python3 - <<'PY'
@@ -119,7 +120,16 @@ jobs:
           print("Eligible configured routes:", len(routes))
           for label, _ in routes:
               print("Candidate", label)
-          assert len(routes) >= 5, "BLOCKED: fewer than five distinct eligible free routes; no inference attempted"
+          if len(routes) < 5 and gemini_eligible:
+              # Separate bounded smoke test; never count as a five-model benchmark.
+              try:
+                  smoke = gemini({"prompt": prompt})
+                  print("Gemini live smoke:", "PASS" if smoke.get("text", "").strip() == "42" else "FAIL")
+              except Exception as exc:
+                  import re
+                  match = re.search(r"Gemini HTTP status ([0-9]{3})", str(exc))
+                  print("Gemini live smoke: FAIL", "HTTP " + match.group(1) if match else "provider unavailable")
+          assert len(routes) >= 5, "BLOCKED: fewer than five distinct eligible free routes; full benchmark not attempted"
           cohort = routes[:5]
           def checked(label, call):
               try:
