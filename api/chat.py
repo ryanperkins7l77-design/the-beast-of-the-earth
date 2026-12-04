@@ -28,13 +28,13 @@ class handler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/chat?provider_status=1":
             states = status()
-            states["gemini"] = "configured_unverified_live" if os.getenv("GEMINI_API_KEY") and os.getenv("BEAST_GEMINI_ENABLED") == "1" else "disabled"
+            states["gemini"] = "configured_unverified_live" if os.getenv("GEMINI_API_KEY") and os.getenv("BEAST_GEMINI_ENABLED") == "1" and os.getenv("GEMINI_FREE_ONLY_VERIFIED") == "1" and os.getenv("GEMINI_MODEL") else "disabled"
             states["openrouter"] = "configured_unverified_live" if os.getenv("OPENROUTER_API_KEY") else "disabled"
             return self.reply(200, "application/json", json.dumps(states))
         if self.path == "/api/chat?free_catalog=1":
             from free_model_pool import free_models, request
             try:
-                models = free_models(request("models").get("data", []))
+                models = free_models(request("models/user").get("data", []))
                 return self.reply(200, "application/json", json.dumps({"models": models}))
             except Exception:
                 return self.error(503, "Free catalog unavailable")
@@ -65,8 +65,8 @@ class handler(BaseHTTPRequestHandler):
         if mode == "all_ai":
             available = [p for p, state in status().items() if state == "configured_unverified_live"]
             if os.getenv("OPENROUTER_API_KEY"):
-                available.insert(0, "free_fast")
-            if os.getenv("GEMINI_API_KEY") and os.getenv("BEAST_GEMINI_ENABLED") == "1":
+                available.insert(0, "free_pool")
+            if os.getenv("GEMINI_API_KEY") and os.getenv("BEAST_GEMINI_ENABLED") == "1" and os.getenv("GEMINI_FREE_ONLY_VERIFIED") == "1" and os.getenv("GEMINI_MODEL"):
                 available.insert(0, "gemini")
             def call(p):
                 return execute({"kind": "direct_ai" if p in PROVIDERS else p, "provider": p, "prompt": prompt})
