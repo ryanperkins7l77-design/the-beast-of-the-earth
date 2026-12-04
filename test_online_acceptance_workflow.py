@@ -113,5 +113,28 @@ class OnlineAcceptanceTests(unittest.TestCase):
         self.gemini.assert_not_called()
         self.no_other_inference()
 
+    def test_preflight_never_generates(self):
+        self.env["BEAST_ACCEPTANCE_MODE"] = "preflight"
+        code, output = self.execute()
+        self.assertEqual(code, 0)
+        self.assertIn("BLOCKED; insufficient configured routes", output)
+        self.assertIn("no inference attempted", output)
+        self.gemini.assert_not_called()
+        self.no_other_inference()
+
+    def test_preflight_five_eligible_routes_still_does_not_generate(self):
+        self.env.update({"BEAST_ACCEPTANCE_MODE": "preflight",
+                         "OPENROUTER_API_KEY": "synthetic-not-a-real-key"})
+        models = [f"example/model{i}:free" for i in range(4)]
+        self.modules["free_model_pool"].free_models = lambda _: models
+        self.modules["free_model_pool"].SAVED_FREE_MODELS = tuple(models)
+        code, output = self.execute()
+        self.assertEqual(code, 0)
+        self.assertIn("ELIGIBLE; live capacity unverified", output)
+        self.request.assert_called_once_with("models/user")
+        self.gemini.assert_not_called()
+        self.direct.assert_not_called()
+        self.infer.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
