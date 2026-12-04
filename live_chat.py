@@ -126,6 +126,29 @@ for(const word of wordcraftSet){
  const sum=Array.from(word).reduce((n,c)=>n+c.charCodeAt(0)-96,0);
  wordcraftLessons.push(word+' has an alphabet-position total of '+sum);
 }
+// Lowercase alphabet-position, last-digit and digit-root conventions.
+function wordcraftNumbers(text){
+ const letters=text.toLowerCase().replace(/[^a-z]/g,'');
+ const positions=Array.from(letters,c=>c.charCodeAt(0)-96);
+ return {letters,positions,last:positions.map(n=>n%10).join(''),roots:positions.map(n=>1+(n-1)%9).join('')};
+}
+const wordcraftNames=['foo fighters','red hot chili peppers','ozzy osbourne','black sabbath','tool','metallica','iron maiden','pink floyd','led zeppelin','the rolling stones','nirvana','pearl jam','radiohead','soundgarden','alice in chains','the doors','rush','deep purple','judas priest','def leppard','system of a down','queen','aerosmith','megadeth','slayer','venom','pope','foo','ozzy','pepp'];
+const wordcraftFragments=new Set(['foo','pope','ozzy','pepp']);
+for(const name of wordcraftNames)for(const word of name.toLowerCase().split(' ')){
+ wordcraftFragments.add(word);
+ for(let i=0;i<=word.length-3;i++)for(let len=3;len<=Math.min(5,word.length-i);len++){
+  const fragment=word.slice(i,i+len),n=wordcraftNumbers(fragment);
+  if([...n.last].every(d=>'567'.includes(d))||[...n.roots].every(d=>'567'.includes(d)))wordcraftFragments.add(fragment);
+ }
+}
+for(const fragment of wordcraftFragments){
+ const n=wordcraftNumbers(fragment);
+ wordcraftLessons.push(n.letters+' = '+n.positions.join('/')+'; final digits '+n.last+'; digit roots '+n.roots);
+}
+wordcraftLessons.push('foo = 6/15/15; digit roots 6/6/6');
+wordcraftLessons.push('pope = 16/15/16/5; final digits 6565');
+wordcraftLessons.push('ozzy = 15/26/26/25; final digits 5665');
+wordcraftLessons.push('pepp from red hot chili peppers = 16/5/16/16; final digits 6566');
 const wordcraftIntros=['witchcraft is at hand','working a little magic','casting a spell','weaving wordcraft','consulting the grimoire','the beast is working its magic','conjuring answers','stirring the cauldron','digital alchemy is underway','opening the book of spells','the enchantment is unfolding','summoning the arcane','brewing a little sorcery','the spell takes shape','working the art of wordcraft','the magic is in motion','calling upon the digital oracle','the alchemy has begun','unlocking the arcane alphabet','crafting an enchantment'];
 const wordcraftConnectors=[' — ',': ',' · '];
 let wordcraftHistory=new Set(),wordcraftLessonUse={},wordcraftSequence=0;
