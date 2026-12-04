@@ -9,9 +9,11 @@ import re
 import urllib.request
 import urllib.error
 
+GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite"
+
 def gemini(task):
-    key = os.environ.get("GEMINI_API_KEY")
-    model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    model = os.environ.get("GEMINI_MODEL", GEMINI_DEFAULT_MODEL).strip()
     prompt = task.get("prompt")
     if not key:
         raise ValueError("GEMINI_API_KEY missing")
@@ -58,7 +60,7 @@ def gemini(task):
                              "; Google error: " + message + "; supported models (verify free-tier eligibility before selection): " +
                              ", ".join(available[:100])) from None
         raise ValueError("Gemini HTTP status "+str(exc.code)+": "+message) from None
-    except urllib.error.URLError:
+    except (urllib.error.URLError, TimeoutError):
         raise ValueError("Gemini network failure") from None
     candidates = data.get("candidates", [])
     parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
