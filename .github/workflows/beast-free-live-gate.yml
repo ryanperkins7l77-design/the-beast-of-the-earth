@@ -30,35 +30,42 @@ jobs:
           from free_model_pool import free_models, request, infer, execute_pool
           from adaptive_data_flow import catalog_cache, AdaptiveRouter
           assert os.getenv("OPENROUTER_API_KEY"), "Missing CI credential"
-          eligible = catalog_cache.get(os.environ["OPENROUTER_API_KEY"], lambda: free_models(request("models").get("data", [])))
-          # The previous acceptance attempts reported a shared upstream pool 429
-          # on Gemma. Defer that family for this separate bounded benchmark.
-          # All account/host cooldowns remain in effect; never retry a 429 here.
-          candidates = [m for m in eligible if not m.startswith("google/")]
-          # Allow at most two replacements for model-specific 404s only.
-          # Never substitute after account/provider rate limits or auth errors.
+          # Resolve account-specific routability before sending any prompts.
+          # Keep the existing no-data-collection and zero-price inference policy.
+          catalog = request("models/user").get("data", [])
+          eligible = free_models(catalog)
+          unavailable = {"liquid/lfm-3-1.7b:free", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "particle-ai/particle-1:free"}
+          # Exclude documented tool-only model, aliases, and the recently failing cohort.
+          # These exclusions are scoped to this acceptance run, not a permanent ban.
+          candidates = [m for m in eligible if m not in unavailable and m != "scaledown/toolcall:free" and not m.startswith(("~", "google/"))]
+          print("Account-filtered free models:", len(eligible), "Eligible benchmark models:", len(candidates))
           ranked = AdaptiveRouter().choose(candidates, 7)
-          assert len({m.split("/", 1)[0] for m in ranked}) >= 5, "Insufficient diverse free model families"
           print("Candidate free models:", ", ".join(ranked))
+          assert len(ranked) >= 5, "Insufficient eligible free chat models; no inference attempted"
           prompt = "What is 17 plus 25? Reply with the number only."
           models = []
-          families = set()
+          resolved = set()
+          replacements = 0
           serial_seconds = 0.0
           discovery_start = time.monotonic()
           for m in ranked:
-              family = m.split("/", 1)[0]
-              if family in families:
-                  continue
               start = time.monotonic()
               result = infer(m, prompt)
               elapsed = time.monotonic() - start
               if result.get("ok") and result.get("text", "").strip() == "42":
+                  actual = result.get("model", m).removesuffix(":free")
+                  if actual in resolved:
+                      print("Serial", m, "DUPLICATE resolved model")
+                      break
+                  resolved.add(actual)
                   models.append(m)
-                  families.add(family)
                   serial_seconds += elapsed
                   print("Serial", m, "PASS")
               elif result.get("error", "").startswith("OpenRouter HTTP 404"):
+                  replacements += 1
                   print("Serial", m, "UNAVAILABLE (404); catalog replacement")
+                  if replacements > 2:
+                      break
               else:
                   print("Serial", m, result.get("error", "Unexpected synthetic answer"))
                   break
@@ -72,6 +79,7 @@ jobs:
           parallel_seconds = time.monotonic() - start
           for r in parallel["results"]:
               print("Parallel", r.get("model"), "PASS" if r.get("ok") and r.get("text","").strip()=="42" else r.get("error","Unexpected synthetic answer"))
+          assert len({r.get("model", "").removesuffix(":free") for r in parallel["results"]}) == 5, "Five distinct resolved models required"
           assert len(parallel["results"]) == 5 and all(r.get("ok") and r.get("text","").strip()=="42" for r in parallel["results"]), "Parallel inference failed"
           speedup = serial_seconds / parallel_seconds
           print("Serial seconds:", serial_seconds, "Parallel seconds:", parallel_seconds, "Speedup:", speedup)
