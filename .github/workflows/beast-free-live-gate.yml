@@ -1,15 +1,7 @@
 name: Beast free live acceptance
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - .github/workflows/beast-free-live-gate.yml
-      - free_model_pool.py
-      - accelerator_scheduler.py
-      - connection_guard.py
-      - adaptive_data_flow.py
-      - direct_providers.py
-      - beast_runner.py
+  # Manual live runs only: a source push must not replay a rate-limited workload.
 permissions:
   contents: read
 concurrency:
@@ -65,7 +57,7 @@ jobs:
           import os, time, statistics
           from unittest.mock import patch
           import beast_runner
-          from free_model_pool import free_models, request, infer
+          from free_model_pool import free_models, request, infer, SAVED_FREE_MODELS
           from direct_providers import PROVIDERS, status, settings, infer as direct_infer
           from beast_runner import gemini
           from accelerator_scheduler import Task, execute as schedule
@@ -86,7 +78,7 @@ jobs:
           prompt = "What is 17 plus 25? Reply with the number only."
           # Prefer previously successful routes, then discover currently eligible
           # zero-price text routes using the authenticated catalog. No paid fallback.
-          proven = "baidu/ernie-5.5-flash-preview:free,recursive/flint-v1.1:free"
+          proven = ",".join(SAVED_FREE_MODELS)
           requested = list(dict.fromkeys(m.strip() for m in (os.getenv("BEAST_BENCHMARK_OPENROUTER_MODELS") or proven).split(",") if m.strip()))
           routes = []
           identities = set()
@@ -130,7 +122,8 @@ jobs:
               def safe_error(error):
                   match = re.search(r"(?:OpenRouter HTTP|Gemini HTTP status|HTTP Error|HTTP)\s+(\d{3})", str(error))
                   if match:
-                      return "HTTP " + match.group(1)
+                      scope = next((v for v in ("openrouter_free_tier_per_minute", "openrouter_free_tier_per_day", "upstream_provider_shared_pool") if v in str(error)), "")
+                      return "HTTP " + match.group(1) + (" (" + scope + ")" if scope else "")
                   low = str(error).lower()
                   if "model unavailable" in low or "unexpected" in low:
                       return "Model unavailable or mismatched"
