@@ -55,17 +55,31 @@ jobs:
           POLLINATIONS_FREE_ONLY_VERIFIED: ${{ vars.POLLINATIONS_FREE_ONLY_VERIFIED }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
-          BEAST_GEMINI_ENABLED: ${{ vars.BEAST_GEMINI_ENABLED }}
-          GEMINI_FREE_ONLY_VERIFIED: ${{ vars.GEMINI_FREE_ONLY_VERIFIED }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+          BEAST_GEMINI_ENABLED: ${{ vars.BEAST_GEMINI_ENABLED || '0' }}
+          GEMINI_FREE_ONLY_VERIFIED: ${{ vars.GEMINI_FREE_ONLY_VERIFIED || '0' }}
           BEAST_BENCHMARK_OPENROUTER_MODELS: ${{ vars.BEAST_BENCHMARK_OPENROUTER_MODELS }}
         run: |
           python3 - <<'PY'
           import os, time
           from free_model_pool import free_models, request, infer
-          from direct_providers import status, settings, infer as direct_infer
+          from direct_providers import PROVIDERS, status, settings, infer as direct_infer
           from beast_runner import gemini
           from accelerator_scheduler import Task, execute as schedule
+          # Report configuration names only; never print credentials or values.
+          def missing_config(names, flags=()):
+              return [name for name in names if not os.getenv(name, "").strip()] + [
+                  name for name in flags if os.getenv(name, "") != "1"]
+          def report_config(label, names, flags=()):
+              missing = missing_config(names, flags)
+              print("Configuration", label, "READY" if not missing else "MISSING_OR_DISABLED: " + ", ".join(missing))
+          report_config("openrouter", ("OPENROUTER_API_KEY",))
+          report_config("gemini", ("GEMINI_API_KEY", "GEMINI_MODEL"), ("BEAST_GEMINI_ENABLED", "GEMINI_FREE_ONLY_VERIFIED"))
+          for provider, (_, prefix) in PROVIDERS.items():
+              required = (prefix + "_API_KEY", prefix + "_FREE_MODEL")
+              if provider == "cloudflare":
+                  required += ("CLOUDFLARE_ACCOUNT_ID",)
+              report_config(provider, required, (prefix + "_FREE_ONLY_VERIFIED",))
           prompt = "What is 17 plus 25? Reply with the number only."
           # Previously successful routes only by default; operators may configure
           # other independently verified free routes after provider recovery.
