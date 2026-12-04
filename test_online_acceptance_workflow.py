@@ -30,7 +30,7 @@ class OnlineAcceptanceTests(unittest.TestCase):
         self.modules = {
             "beast_runner": types.SimpleNamespace(gemini=self.gemini),
             "free_model_pool": types.SimpleNamespace(free_models=lambda _: [],
-                request=self.request, infer=self.infer, SAVED_FREE_MODELS=()),
+                request=self.request, infer=self.infer, SAVED_FREE_MODELS=(), RECENTLY_THROTTLED_MODELS=frozenset()),
             "direct_providers": types.SimpleNamespace(PROVIDERS={}, status=lambda: {},
                 settings=Mock(), infer=self.direct),
             "accelerator_scheduler": types.SimpleNamespace(Task=Mock(), execute=Mock()),
