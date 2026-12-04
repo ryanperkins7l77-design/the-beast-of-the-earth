@@ -96,15 +96,36 @@ const disclaimer=Array.from(main.children).find(e=>e.tagName==='P'&&e.textConten
 // Compact, educational, lowercase wordcraft display.
 const processing=document.createElement('div');processing.id='processing';processing.hidden=true;processing.setAttribute('role','status');
 const processingLabel=document.createElement('span');processingLabel.className='wordcraftPulse';processingLabel.textContent='processing';processing.append(processingLabel);
-const wordcraftWords='tool loot dog god live evil lived devil stressed desserts reward drawer loop pool parts strap diaper repaid deliver reviled star rats stop pots tops spot ten net saw was raw war time emit mood doom room moor step pets smart trams straw warts flow wolf rail liar dial laid tag tap pat tip pit sleep peels snap pans noon level civic radar refer rotor stats solos kayak madam deed sees redder racecar money venom lime mile'.split(' ');
-const wordcraftNames='foo fighters|red hot chili peppers|ozzy osbourne|kiss|black sabbath|tool|metallica|iron maiden|pink floyd|led zeppelin|the rolling stones|nirvana|pearl jam|radiohead|soundgarden|alice in chains|the doors|rush|deep purple|judas priest|def leppard|system of a down|queen|aerosmith|megadeth|slayer|venom|the beatles|the who|the kinks|the clash|sex pistols|ramones|the cure|depeche mode|joy division|new order|the smiths|the police|genesis|yes|king crimson|fleetwood mac|eagles|the beach boys|cream|green day|weezer|linkin park|korn|slipknot|disturbed|muse|the killers|arctic monkeys|the strokes|pantera|motorhead|scorpions|dio|rainbow|heart|cheap trick|boston|journey|foreigner|styx|toto|ufo|saxon|anthrax|testament|exodus|sepultura|opeth|marilyn manson'.split('|');
-const wordcraftLessons=new Set(['tool reversed = loot','dog reversed = god','money reversed: yenom → venom (y → v)','foo: 6/15/15 → 666','kiss: iss → 999 → 666 (rotate)','pope: 16/15/16/5 → 7675','ozzy: 15/26/26/25 → 6887','pepp: 16/5/16/16 → 7577','hand → pay (visual interpretation)','shaped → paydays (visual interpretation)','marilyn → ram anal (approx. phonetics)','tea: e + a = 5 + 1 = 6']);
-const lex=new Set(wordcraftWords);
-for(const w of lex){const rev=[...w].reverse().join('');if(w!==rev&&lex.has(rev))wordcraftLessons.add(w+' reversed = '+rev);if(w===rev)wordcraftLessons.add(w+' reads both ways');for(const t of lex){if(w===t||rev.length!==t.length)continue;const diff=[...rev].map((c,i)=>c===t[i]?null:[c,t[i]]).filter(Boolean);if(diff.length===1)wordcraftLessons.add(w+' → '+t+' (reverse, '+diff[0][0]+' → '+diff[0][1]+')')}}
-function wordcraftNumbers(w){const p=[...w.toLowerCase().replace(/[^a-z]/g,'')].map(c=>c.charCodeAt(0)-96);return {p,roots:p.map(n=>1+(n-1)%9).join(''),last:p.map(n=>n%10).join('')}}
-for(const name of wordcraftNames)for(const w of name.split(' ')){if(!/^[a-z]+$/.test(w)||w.length<3)continue;const n=wordcraftNumbers(w);wordcraftLessons.add(w+': '+n.p.join('/')+' → '+n.roots);for(let i=0;i+3<=w.length;i++){const fragment=w.slice(i,i+3),v=wordcraftNumbers(fragment);if(v.roots==='666')wordcraftLessons.add(fragment+' → 666 (digit sums)');if(v.last==='999')wordcraftLessons.add(fragment+' → 999 → 666 (rotate)')}}
-let wordcraftHistory=new Set();try{const stored=JSON.parse(localStorage.getItem('beast-wordcraft-v3')||'[]');if(Array.isArray(stored))wordcraftHistory=new Set(stored.filter(x=>typeof x==='string'))}catch(e){}
-function nextSpell(){const candidates=[...wordcraftLessons].filter(x=>!wordcraftHistory.has(x));if(!candidates.length){processingLabel.textContent='';return}const chosen=candidates[Math.floor(Math.random()*candidates.length)];wordcraftHistory.add(chosen);processingLabel.textContent=chosen;try{localStorage.setItem('beast-wordcraft-v3',JSON.stringify([...wordcraftHistory]))}catch(e){}}
+// Curated examples from published cultural titles; these are recreational wordplay.
+const wordcraftLessons=[
+'foo fighters: foo → 6/15/15 → 666 (digit sums)',
+'tool → loot (reversal)',
+'kiss: iss → 9/19/19 → 999 (last digits) → 666 (rotated digits)',
+'ozzy osbourne: ozzy → 15/26/26/25 → 6887 (digit sums)',
+'the walking dead: dead → pope (suggested stylized ambigram; not an exact rotation)',
+'evil dead: evil → live (reversal)',
+'live and let die: live → evil (reversal)',
+'tenet → tenet (palindrome)',
+'level 42: level → level (palindrome)',
+'radar love: radar → radar (palindrome)',
+'star wars: star → rats (reversal)',
+'the doors: doors → srood (reversal)',
+'the time machine: time → emit (reversal)',
+'the room: room → moor (reversal)',
+'doom: doom → mood (reversal)',
+'god of war: god → dog (reversal)',
+'the wolf of wall street: wolf → flow (reversal)',
+'pool of radiance: pool → loop (reversal)',
+'stop making sense: stop → pots (reversal)',
+'ratatouille: rat → tar (reversal)',
+'doctor who: who → ohw (reversal)',
+'red hot chili peppers: pepp → 16/5/16/16 → 7577 (digit sums)',
+'civic duty: civic → civic (palindrome)',
+'noon: noon → noon (palindrome)'
+];
+processing.setAttribute('title','Recreational wordplay from cultural titles. Transformations do not establish hidden intent.');
+let wordcraftHistory=new Set();try{const stored=JSON.parse(localStorage.getItem('beast-wordcraft-culture-v1')||'[]');if(Array.isArray(stored))wordcraftHistory=new Set(stored.filter(x=>typeof x==='string'))}catch(e){}
+function nextSpell(){let candidates=wordcraftLessons.filter(x=>!wordcraftHistory.has(x));if(!candidates.length){wordcraftHistory.clear();candidates=wordcraftLessons}const chosen=candidates[Math.floor(Math.random()*candidates.length)];wordcraftHistory.add(chosen);processingLabel.textContent=chosen;try{localStorage.setItem('beast-wordcraft-culture-v1',JSON.stringify([...wordcraftHistory]))}catch(e){}}
 const pulseMs=800,minimumPulses=4;
 let processingStarted=0;
 function beginProcessing(){nextSpell();processing.hidden=false;processingStarted=performance.now();processingLabel.style.animation='none';void processingLabel.offsetWidth;processingLabel.style.animation=''}
