@@ -56,7 +56,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
-          BEAST_GEMINI_ENABLED: ${{ vars.BEAST_GEMINI_ENABLED || '0' }}
+          # Explicit disable still wins; otherwise verified free eligibility enables CI Gemini.
+          BEAST_GEMINI_ENABLED: ${{ vars.BEAST_GEMINI_ENABLED || vars.GEMINI_FREE_ONLY_VERIFIED || '0' }}
           GEMINI_FREE_ONLY_VERIFIED: ${{ vars.GEMINI_FREE_ONLY_VERIFIED || '0' }}
           BEAST_BENCHMARK_OPENROUTER_MODELS: ${{ vars.BEAST_BENCHMARK_OPENROUTER_MODELS }}
         run: |
