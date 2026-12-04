@@ -13,23 +13,23 @@ header{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:ce
 /* Seafoam / sky theme; keep the existing controls and high-contrast text. */
 html,body,header,#composerDock{background:#102a3a;color:#fff}
 header{border-color:#32566a;grid-template-columns:44px minmax(0,1fr) 44px}
-#topOptions summary{color:#fff;background:#21475a}
+#topOptions summary{color:#fff;background:#376b80}
 #topOptions summary::after{color:#a9e9ff}
-#topOptions[open] summary,#topOptionsPanel,#sidePanel,#savedPanel{background:#173e50;border-color:#42768a}
-#topOptionsPanel select,#topOptionsPanel button:hover,#topOptionsPanel a:hover{background:#28576b;border-color:#5192a8;color:#fff}
+#topOptions[open] summary,#topOptionsPanel,#sidePanel,#savedPanel{background:#326276;border-color:#6b9faf}
+#topOptionsPanel select,#topOptionsPanel button:hover,#topOptionsPanel a:hover{background:#3b6f83;border-color:#8ac1d3;color:#fff}
 #topOptionsPanel button,#topOptionsPanel a,#sidePanel button,#sidePanel a{color:#fff}
-#topOptionsPanel label,.muted,.chat-turn small{color:#c4e9f0}
-.menuBrand{font-size:13px;font-weight:700;color:#a8edc9;padding:10px 12px;border-bottom:1px solid #42768a}
-button,select,textarea{background:#21475a;border-color:#5192a8;color:#fff}
-.composer{background:#1d4859;border-color:#70bed0}
-.composer textarea::placeholder{color:#c4e9f0}
+#topOptionsPanel label,.muted,.chat-turn small{color:#e3f7ff}
+.menuBrand{font-size:13px;font-weight:700;color:#a8edc9;padding:10px 12px;border-bottom:1px solid #6b9faf}
+button,select,textarea{background:#376b80;border-color:#8ac1d3;color:#fff}
+.composer{background:#35697e;border-color:#70bed0}
+.composer textarea::placeholder{color:#e3f7ff}
 .composer #attach,.composer #voice{color:#b4eaff}
 .composer #send{background:#abefc9;color:#153b40;border:0}
 #voice[aria-pressed=true]{color:#ffb9b9}
-.chat-turn.user{background:#285c5d;color:#fff}
+.chat-turn.user{background:#3c7172;color:#fff}
 #greeting{color:#e5fff1}
 #processing{color:#a8edc9}
-#lookupResults,.filepanel{background:#173e50;border-color:#42768a}
+#lookupResults,.filepanel{background:#326276;border-color:#6b9faf}
 button:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #a8edc9;outline-offset:2px}
 /* Light sky canvas, dark text only on pale surfaces for legibility. */
 html,body,#composerDock{color-scheme:light;background:#B8E5FA;color:#153B50}
