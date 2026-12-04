@@ -57,6 +57,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           BEAST_GEMINI_ENABLED: ${{ vars.BEAST_GEMINI_ENABLED }}
+          GEMINI_FREE_ONLY_VERIFIED: ${{ vars.GEMINI_FREE_ONLY_VERIFIED }}
           BEAST_BENCHMARK_OPENROUTER_MODELS: ${{ vars.BEAST_BENCHMARK_OPENROUTER_MODELS }}
         run: |
           python3 - <<'PY'
@@ -86,7 +87,14 @@ jobs:
               for m in requested:
                   if m in eligible and not m.startswith("~") and m != "scaledown/toolcall:free":
                       add("openrouter:" + m, m, lambda m=m: infer(m, prompt))
-          if os.getenv("GEMINI_API_KEY") and os.getenv("BEAST_GEMINI_ENABLED") == "1" and os.getenv("GEMINI_MODEL"):
+          gemini_eligible = (
+              bool(os.getenv("GEMINI_API_KEY")) and
+              os.getenv("BEAST_GEMINI_ENABLED") == "1" and
+              os.getenv("GEMINI_FREE_ONLY_VERIFIED") == "1" and
+              bool(os.getenv("GEMINI_MODEL"))
+          )
+          print("Gemini eligibility:", "configured" if gemini_eligible else "blocked: credential, model, enablement or verified zero-spend limit missing")
+          if gemini_eligible:
               m = os.environ["GEMINI_MODEL"]
               add("gemini:" + m, "google/" + m, lambda: {"ok": True, **gemini({"prompt": prompt})})
           for p, state in status().items():
