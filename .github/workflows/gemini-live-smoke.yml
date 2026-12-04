@@ -24,10 +24,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - name: Discover available Gemini models (no generation)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
         run: |
           python3 - <<'PY'
           import os, json, urllib.request, urllib.parse
@@ -56,10 +59,16 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.free_tier_confirmed == true
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          BEAST_GEMINI_ENABLED: '1'
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+          BEAST_GEMINI_ENABLED: ${{ vars.BEAST_GEMINI_ENABLED }}
+          GEMINI_FREE_ONLY_VERIFIED: ${{ vars.GEMINI_FREE_ONLY_VERIFIED }}
           CUSTOM_PROMPT: ${{ inputs.prompt }}
         run: |
-          set -o pipefail
+          set -euo pipefail
+          if [ "$BEAST_GEMINI_ENABLED" != 1 ] || [ "$GEMINI_FREE_ONLY_VERIFIED" != 1 ]; then
+            echo 'BLOCKED: verified free-tier eligibility and enablement are required; no inference attempted.'
+            exit 1
+          fi
           TASKS=$(python3 -c 'import os,json; print(json.dumps([dict(id="gemini-smoke",kind="gemini",prompt=os.environ.get("CUSTOM_PROMPT") or "What is 17 plus 25? Reply with the number only.")]))')
           python3 beast_runner.py --tasks "$TASKS" | tee /tmp/gemini-result.json
           python3 -c 'import os,json; r=json.load(open("/tmp/gemini-result.json"))[0]; assert r["ok"] and r["result"]["text"].strip(), "Missing live response"; assert os.environ.get("CUSTOM_PROMPT") or r["result"]["text"].strip()=="42", "Unexpected smoke response"'
