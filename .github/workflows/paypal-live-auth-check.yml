@@ -1,0 +1,38 @@
+name: PayPal live authentication check
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/paypal-live-auth-check.yml'
+permissions:
+  contents: read
+jobs:
+  authenticate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      PAYPAL_CLIENT_ID: ${{ secrets.PAYPAL_CLIENT_ID }}
+      PAYPAL_CLIENT_SECRET: ${{ secrets.PAYPAL_CLIENT_SECRET }}
+    steps:
+      - name: Verify live OAuth without exposing credentials
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, base64, urllib.request, urllib.error, json, sys
+          client = os.environ.get('PAYPAL_CLIENT_ID', '')
+          secret = os.environ.get('PAYPAL_CLIENT_SECRET', '')
+          if not client or not secret:
+              sys.exit('Required GitHub secret names are missing.')
+          auth = base64.b64encode((client + ':' + secret).encode()).decode()
+          req = urllib.request.Request('https://api-m.paypal.com/v1/oauth2/token', data=b'grant_type=client_credentials', headers={'Authorization': 'Basic ' + auth, 'Content-Type': 'application/x-www-form-urlencoded'}, method='POST')
+          try:
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  payload = json.load(response)
+                  if response.status != 200 or not payload.get('access_token'):
+                      sys.exit('Authentication not verified.')
+                  print('PASS: live PayPal OAuth token issued; no charge initiated.')
+          except urllib.error.HTTPError as e:
+              sys.exit('PayPal authentication failed: HTTP ' + str(e.code))
+          except (urllib.error.URLError, ValueError):
+              sys.exit('PayPal response or connection could not be verified.')
+          PY
