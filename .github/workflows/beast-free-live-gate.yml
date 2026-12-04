@@ -150,26 +150,43 @@ jobs:
           assert len(routes) >= 5, "BLOCKED: fewer than five distinct eligible free routes; full benchmark not attempted"
           cohort = routes[:5]
           def checked(label, call):
+              import re, urllib.error
+              def safe_error(error):
+                  match = re.search(r"(?:OpenRouter HTTP|Gemini HTTP status|HTTP Error|HTTP)\s+(\d{3})", str(error))
+                  if match:
+                      return "HTTP " + match.group(1)
+                  if "model unavailable" in str(error).lower():
+                      return "Model unavailable"
+                  if "no text" in str(error).lower():
+                      return "Empty response"
+                  return "Provider unavailable"
               try:
                   result = call()
-                  if result.get("ok") and result.get("text", "").strip() == "42":
+                  if not result.get("ok"):
+                      return {"ok": False, "error": safe_error(result.get("error", ""))}
+                  answer = result.get("text", "").strip()
+                  if re.fullmatch(r"(?:42|42\.|\*\*42\*\*|`42`|\\\(42\\\))", answer):
                       return {"ok": True, "model": result.get("model", "")}
-                  return {"ok": False, "error": "No correct live answer"}
-              except Exception:
-                  return {"ok": False, "error": "Provider unavailable"}
+                  return {"ok": False, "error": "Incorrect answer format or value"}
+              except urllib.error.HTTPError as exc:
+                  return {"ok": False, "error": "HTTP " + str(exc.code)}
+              except Exception as exc:
+                  return {"ok": False, "error": safe_error(exc)}
           start = time.monotonic()
           serial = []
           for label, call in cohort:
               value = checked(label, call)
-              print("Serial", label, "PASS" if value["ok"] else "FAIL")
-              assert value["ok"], "Serial inference failed; no retries or substitutions"
+              print("Serial", label, "PASS" if value["ok"] else value["error"])
               serial.append(value)
+              if not value["ok"] and value["error"] in ("HTTP 429", "HTTP 401", "HTTP 402", "HTTP 403", "Provider unavailable"):
+                  break  # Do not probe further on rate limits, authorization or uncertain availability.
           serial_seconds = time.monotonic() - start
+          assert len(serial) == 5 and all(v["ok"] for v in serial), "Five correct serial responses required; no retries"
           start = time.monotonic()
           report = schedule([Task(label, lambda _, label=label, call=call: checked(label, call)) for label, call in cohort], max_workers=5)
           parallel_seconds = time.monotonic() - start
           for label, _ in cohort:
-              print("Parallel", label, "PASS" if report.values.get(label, {}).get("ok") else "FAIL")
+              print("Parallel", label, "PASS" if report.values.get(label, {}).get("ok") else report.values.get(label, {}).get("error", "FAIL"))
           assert all(report.values.get(label, {}).get("ok") for label, _ in cohort), "Parallel inference failed"
           def canonical(value):
               return value.get("model", "").removesuffix(":free").lower()
