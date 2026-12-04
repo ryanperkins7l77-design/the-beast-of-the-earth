@@ -21,8 +21,9 @@ jobs:
           import os, base64, urllib.request, urllib.error, json, sys
           client = os.environ.get('PAYPAL_CLIENT_ID', '')
           secret = os.environ.get('PAYPAL_CLIENT_SECRET', '')
-          if not client or not secret:
-              sys.exit('Required GitHub secret names are missing.')
+          missing = [name for name, value in [('PAYPAL_CLIENT_ID', client), ('PAYPAL_CLIENT_SECRET', secret)] if not value.strip()]
+          if missing:
+              sys.exit('Unavailable workflow credentials: ' + ', '.join(missing))
           auth = base64.b64encode((client + ':' + secret).encode()).decode()
           req = urllib.request.Request('https://api-m.paypal.com/v1/oauth2/token', data=b'grant_type=client_credentials', headers={'Authorization': 'Basic ' + auth, 'Content-Type': 'application/x-www-form-urlencoded'}, method='POST')
           try:
