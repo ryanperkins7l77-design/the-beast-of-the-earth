@@ -129,8 +129,18 @@ jobs:
                       return "Model unavailable or mismatched"
                   if "temporarily isolated" in low or "cooldown" in low:
                       return "Provider cooldown"
+                  if "distributed provider gate not configured" in low:
+                      return "Distributed gate configuration missing"
+                  if "distributed provider gate unavailable" in low:
+                      return "Distributed gate unavailable"
+                  if "distributed provider slot" in low or "provider concurrency limit" in low:
+                      return "Concurrency gate failure"
+                  if "missing" in low or "disabled" in low or "invalid model" in low:
+                      return "Provider configuration missing or invalid"
                   if "network" in low or "request failed" in low:
                       return "Network or guarded connection failure"
+                  if "timed out" in low or "timeout" in low:
+                      return "Timeout"
                   if "quota" in low:
                       return "Quota or free inference unavailable"
                   if "no text" in str(error).lower():
@@ -146,6 +156,11 @@ jobs:
                   return {"ok": False, "error": "Incorrect answer format or value"}
               except urllib.error.HTTPError as exc:
                   return {"ok": False, "error": "HTTP " + str(exc.code)}
+              except (ValueError, TypeError, AttributeError, KeyError) as exc:
+                  import json
+                  if isinstance(exc, json.JSONDecodeError):
+                      return {"ok": False, "error": "Malformed provider response"}
+                  return {"ok": False, "error": safe_error(exc)}
               except TimeoutError:
                   return {"ok": False, "error": "Timeout"}
               except urllib.error.URLError:
