@@ -302,7 +302,16 @@ if(Speech){
   recognition.onresult=e=>{if(!voiceActive)return;for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal){const transcript=e.results[i][0].transcript.trim();if(transcript)q.value+=(q.value?' ':'')+transcript}}};
   recognition.onerror=e=>{resetVoice();if(e.error==='not-allowed'||e.error==='service-not-allowed'){s.textContent='Microphone access blocked by the browser.'}else if(e.error!=='aborted'&&e.error!=='no-speech'){s.textContent='Voice input unavailable. Use the keyboard microphone if needed.'}};
   recognition.onend=resetVoice;
-  voice.onclick=()=>{if(voiceActive){stopVoice();return}try{voiceActive=true;voiceStopping=false;recognition.start()}catch(e){resetVoice();s.textContent='Voice input unavailable.'}};
+  let voiceChecking=false;
+  voice.onclick=async()=>{if(voiceActive){stopVoice();return}if(voiceChecking)return;voiceChecking=true;try{
+   if(!('processLocally' in recognition)||typeof Speech.available!=='function'){s.textContent='On-device dictation is unavailable in this browser. Type your message.';return}
+   const permission=await navigator.permissions?.query({name:'microphone'}).catch(()=>null);
+   if(!permission||permission.state!=='granted'){s.textContent='Enable microphone access in site settings first. No permission popup will be opened by Beast.';return}
+   const available=await Speech.available({langs:['en-US'],processLocally:true});
+   if(available!=='available'){s.textContent='On-device English dictation is not installed. Type your message.';return}
+   if(document.hidden)return;
+   recognition.processLocally=true;voiceActive=true;voiceStopping=false;recognition.start()
+  }catch(e){resetVoice();s.textContent='On-device voice input unavailable.'}finally{voiceChecking=false}};
   document.getElementById('clear').addEventListener('click',()=>stopVoice(true),true);
   b.addEventListener('click',()=>{if(q.value.trim()||attachment)stopVoice(true)},true);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice(true)});
