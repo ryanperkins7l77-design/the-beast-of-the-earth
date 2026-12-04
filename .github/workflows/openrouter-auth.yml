@@ -1,0 +1,29 @@
+name: OpenRouter authentication
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/openrouter-auth.yml']
+permissions: {}
+jobs:
+  authenticate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify live API key without inference
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        shell: bash
+        run: |
+          set -eu
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo 'FAIL: OPENROUTER_API_KEY is missing'
+            exit 1
+          fi
+          status=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' --header "Authorization: Bearer $OPENROUTER_API_KEY" https://openrouter.ai/api/v1/key)
+          if [ "$status" = 200 ]; then
+            echo 'PASS: OpenRouter live authentication HTTP 200'
+          else
+            echo "FAIL: OpenRouter authentication HTTP $status"
+            exit 1
+          fi

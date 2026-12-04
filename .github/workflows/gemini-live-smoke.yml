@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - .github/workflows/gemini-live-smoke.yml
+      - beast_runner.py
+      - api/chat.py
   workflow_dispatch:
     inputs:
       prompt:
@@ -11,15 +13,14 @@ on:
         required: false
         default: ''
       free_tier_confirmed:
-        description: Confirm Gemini API key uses free-tier quota (previously confirmed by owner; uncheck to prevent generation)
+        description: Confirm Gemini API key still uses free-tier quota before live generation
         type: boolean
         required: true
-        default: true
+        default: false
 permissions:
   contents: read
 jobs:
   smoke:
-    if: github.event_name == 'push' || inputs.free_tier_confirmed == true
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -30,8 +31,11 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, json, urllib.request, urllib.parse
-          key = os.environ['GEMINI_API_KEY']
+          key = os.environ['GEMINI_API_KEY'].strip()
           assert key, 'Missing Gemini key'
+          from beast_runner import GEMINI_DEFAULT_MODEL
+          target = os.environ.get('GEMINI_MODEL', GEMINI_DEFAULT_MODEL).strip()
+          available = set()
           page = ''
           for _ in range(10):
               url = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100'
@@ -41,17 +45,18 @@ jobs:
                   data = json.load(response)
               for model in data.get('models', []):
                   if 'generateContent' in model.get('supportedGenerationMethods', []):
-                      print(model['name'])
+                      available.add(model['name'])
               page = data.get('nextPageToken', '')
               if not page:
                   break
+          assert 'models/' + target in available, 'Configured Gemini model unavailable for generateContent: ' + target
+          print('Gemini credential and configured model discovery verified; no generation performed.')
           PY
       - name: Execute actual Gemini assignment
-        if: (github.event_name == 'push' && github.event.head_commit.message == 'Verify authorized Gemini 3.5 Flash-Lite live execution') || (github.event_name == 'workflow_dispatch' && inputs.free_tier_confirmed == true)
+        if: github.event_name == 'workflow_dispatch' && inputs.free_tier_confirmed == true
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           BEAST_GEMINI_ENABLED: '1'
-          GEMINI_MODEL: gemini-3.5-flash-lite
           CUSTOM_PROMPT: ${{ inputs.prompt }}
         run: |
           set -o pipefail

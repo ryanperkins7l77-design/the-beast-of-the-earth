@@ -10,9 +10,11 @@ import urllib.request
 import urllib.error
 from connection_guard import guarded_open
 
+GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite"
+
 def gemini(task):
-    key = os.environ.get("GEMINI_API_KEY")
-    model = os.environ.get("GEMINI_MODEL", "")
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    model = os.environ.get("GEMINI_MODEL", "").strip()
     prompt = task.get("prompt")
     if not key:
         raise ValueError("GEMINI_API_KEY missing")
@@ -35,7 +37,7 @@ def gemini(task):
                       404: "model unavailable", 429: "quota or rate limit"}
         category = categories.get(exc.code, "provider error")
         raise ValueError("Gemini HTTP status " + str(exc.code) + ": " + category) from None
-    except urllib.error.URLError:
+    except (urllib.error.URLError, TimeoutError):
         raise ValueError("Gemini network failure") from None
     candidates = data.get("candidates", [])
     parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
@@ -47,6 +49,37 @@ def gemini(task):
         raise ValueError("Gemini resolved model unavailable")
     return {"model":actual,"text":answer}
 
+def openrouter(task):
+    key = os.environ.get("OPENROUTER_API_KEY")
+    if not key:
+        raise ValueError("OPENROUTER_API_KEY missing")
+    if os.environ.get("BEAST_OPENROUTER_ENABLED") != "1":
+        raise ValueError("OpenRouter disabled")
+    prompt = task.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
+        raise ValueError("Invalid prompt")
+    payload = {"model": "openrouter/free", "messages": [{"role": "user", "content": prompt}],
+               "max_tokens": 512, "provider": {"max_price": {"prompt": 0, "completion": 0}}}
+    req = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions",
+        data=json.dumps(payload).encode(), headers={"Content-Type": "application/json",
+        "Authorization": "Bearer " + key})
+    try:
+        with urllib.request.urlopen(req, timeout=45) as response:
+            data = json.load(response)
+    except urllib.error.HTTPError as exc:
+        raise ValueError("OpenRouter HTTP status " + str(exc.code)) from None
+    except (urllib.error.URLError, TimeoutError):
+        raise ValueError("OpenRouter network failure") from None
+    choices = data.get("choices") or []
+    answer = choices[0].get("message", {}).get("content") if choices else None
+    if not isinstance(answer, str) or not answer.strip():
+        raise ValueError("OpenRouter returned no text")
+    cost = (data.get("usage") or {}).get("cost")
+    if cost is not None and float(cost) != 0:
+        raise ValueError("OpenRouter nonzero reported cost; investigate before further use")
+    return {"provider": "openrouter", "model": data.get("model", "openrouter/free"), "text": answer}
+
+
 def execute(task):
     start = time.monotonic()
     try:
@@ -55,6 +88,8 @@ def execute(task):
             result = {"healthy": True}
         elif kind == "gemini":
             result = gemini(task)
+        elif kind == "openrouter":
+            result = openrouter(task)
         elif kind == "provider_status":
             from direct_providers import status
             result = status()

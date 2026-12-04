@@ -1,0 +1,60 @@
+name: Telegram publishing verification
+on:
+  workflow_dispatch:
+    inputs:
+      publish_test:
+        description: "Publish one test message after verifying bot and channel permissions"
+        type: boolean
+        default: false
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      PUBLISH_TEST: ${{ inputs.publish_test }}
+    steps:
+      - name: Verify Telegram bot and channel
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.request, urllib.error
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+          chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+          if not token:
+              sys.exit("Missing TELEGRAM_BOT_TOKEN repository secret.")
+          if not chat:
+              sys.exit("Missing TELEGRAM_CHAT_ID repository secret (channel @username or numeric ID).")
+          def call(method, **params):
+              try:
+                  req = urllib.request.Request(
+                      "https://api.telegram.org/bot" + token + "/" + method,
+                      data=json.dumps(params).encode(),
+                      headers={"Content-Type": "application/json"})
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      result = json.load(response)
+              except urllib.error.HTTPError as exc:
+                  sys.exit(f"{method}: Telegram returned HTTP {exc.code}")
+              except Exception:
+                  sys.exit(f"{method}: network or response error")
+              if not result.get("ok"):
+                  sys.exit(f"{method}: Telegram rejected the request")
+              return result["result"]
+          bot = call("getMe")
+          print("Bot authentication passed.")
+          channel = call("getChat", chat_id=chat)
+          if channel.get("type") != "channel":
+              sys.exit("Configured destination is not a Telegram channel.")
+          member = call("getChatMember", chat_id=chat, user_id=bot["id"])
+          if not (member.get("status") == "creator" or
+                  (member.get("status") == "administrator" and member.get("can_post_messages"))):
+              sys.exit("Bot must be a channel administrator with permission to post messages.")
+          print("Channel administrator and posting permission verified.")
+          if os.environ.get("PUBLISH_TEST", "").lower() == "true":
+              msg = call("sendMessage", chat_id=chat, text="Beast of Social Media — automated publishing test.")
+              print("Test message published successfully.")
+          else:
+              print("Read-only verification complete. No message published.")
+          PY

@@ -1,0 +1,62 @@
+name: Beast OpenRouter integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/openrouter-integration.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Regression and credential-free contract tests
+        run: |
+          python3 -m unittest -v test_beast_queue
+          python3 beast_runner.py --self-test
+          python3 - <<'PY'
+          import json, os, io
+          from unittest.mock import patch
+          from beast_runner import execute
+          with patch.dict(os.environ, {"OPENROUTER_API_KEY":"mock-key","BEAST_OPENROUTER_ENABLED":"1"}):
+              with patch("urllib.request.urlopen") as call:
+                  call.return_value.__enter__.return_value = io.StringIO(json.dumps({"model":"mock","choices":[{"message":{"content":"OK"}}],"usage":{"cost":0}}))
+                  result = execute({"kind":"openrouter","prompt":"Synthetic test"})
+                  assert result["ok"] and result["result"]["text"] == "OK"
+                  request = call.call_args.args[0]
+                  body = json.loads(request.data)
+                  assert body["model"] == "openrouter/free"
+                  assert body["provider"]["max_price"] == {"prompt":0,"completion":0}
+                  assert not execute({"kind":"openrouter","prompt":""})["ok"]
+          print("PASS: provider adapter and free-only routing contract")
+          PY
+      - name: Live inference through durable five-worker queue
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          BEAST_OPENROUTER_ENABLED: '1'
+        run: |
+          python3 - <<'PY'
+          import os, sqlite3, json
+          from beast_queue import Queue
+          q = Queue(os.path.join(os.environ["RUNNER_TEMP"], "openrouter-live.sqlite"))
+          q.submit({"id":"live-inference","kind":"openrouter","prompt":"Reply with the single word BEAST_OK. This is a synthetic connectivity test."})
+          for i in range(4):
+              q.submit({"id":f"health-{i}","kind":"health"})
+          q.drain()
+          with q.transaction() as db:
+              rows = db.execute("SELECT id,state,result FROM jobs").fetchall()
+          assert len(rows) == 5
+          for job,state,raw in rows:
+              result = json.loads(raw)
+              if state != "done" or not result["ok"]:
+                  raise SystemExit(f"FAIL: {job}: {result.get('error',state)}")
+              if job == "live-inference":
+                  assert result["result"]["provider"] == "openrouter"
+                  assert "BEAST_OK" in result["result"]["text"], "Live model did not return expected marker"
+              print(f"PASS: {job}")
+          print("PASS: live free-model inference via durable queue")
+          PY
