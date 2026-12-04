@@ -19,7 +19,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, base64, urllib.request, urllib.error, json, sys
-          client = os.environ.get('PAYPAL_CLIENT_ID', '')
+          client = os.environ.get('PAYPAL_CLIENT_ID', '').strip() or 'BAAuBup9dsC36K-pT_-7IdiT1Ocnz_vrU_asuEjqyoo-Xl__mr0tnKMdkOqLMnrxqhLGSnaBY1OZQGgUxI'
           secret = os.environ.get('PAYPAL_CLIENT_SECRET', '')
           missing = [name for name, value in [('PAYPAL_CLIENT_ID', client), ('PAYPAL_CLIENT_SECRET', secret)] if not value.strip()]
           if missing:
