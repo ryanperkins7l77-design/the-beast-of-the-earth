@@ -1,0 +1,33 @@
+name: Beast integration regression gate
+on:
+  push:
+    branches: [fix/inbox-bulk-retrieval, fix/accelerator-acceptance-20261203, fix/accelerator-diagnostics-20261204]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check Python syntax
+        run: python3 -m compileall -q beast_runner.py free_model_pool.py direct_providers.py connection_guard.py live_chat.py pwa_assets.py api
+      - name: Check browser JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          import re, pathlib
+          from live_chat import PAGE
+          scripts = re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', PAGE, re.S)
+          assert scripts, 'No inline script found'
+          pathlib.Path('/tmp/beast-browser.js').write_text('\n'.join(scripts))
+          PY
+          node --check /tmp/beast-browser.js
+      - name: Run isolated regression tests
+        run: python3 -m unittest discover -v -p 'test_*.py'
+      - name: Verify runner
+        run: python3 beast_runner.py --self-test

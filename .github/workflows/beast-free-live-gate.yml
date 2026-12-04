@@ -1,0 +1,278 @@
+name: Beast 5x online-only acceptance
+on:
+  push:
+    branches: [fix/accelerator-diagnostics-20261204]
+    paths: ['.github/workflows/beast-free-live-gate.yml']
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Online Gemini smoke, five-route concurrency check, or full benchmark"
+        type: choice
+        options:
+          - preflight
+          - gemini_smoke
+          - concurrency_smoke
+          - benchmark
+        default: preflight
+        required: true
+  # Pushes run read-only preflight. Generation requires explicit manual mode.
+permissions:
+  contents: read
+concurrency:
+  group: beast-free-live-acceptance
+  cancel-in-progress: false
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Bounded free inference comparison
+        env:
+          BEAST_ACCEPTANCE_MODE: ${{ github.event_name == 'push' && 'preflight' || inputs.mode }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_FREE_MODEL: ${{ vars.GROQ_FREE_MODEL }}
+          GROQ_FREE_ONLY_VERIFIED: ${{ vars.GROQ_FREE_ONLY_VERIFIED }}
+          SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
+          SAMBANOVA_FREE_MODEL: ${{ vars.SAMBANOVA_FREE_MODEL }}
+          SAMBANOVA_FREE_ONLY_VERIFIED: ${{ vars.SAMBANOVA_FREE_ONLY_VERIFIED }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          NVIDIA_FREE_MODEL: ${{ vars.NVIDIA_FREE_MODEL }}
+          NVIDIA_FREE_ONLY_VERIFIED: ${{ vars.NVIDIA_FREE_ONLY_VERIFIED }}
+          COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
+          COHERE_FREE_MODEL: ${{ vars.COHERE_FREE_MODEL }}
+          COHERE_FREE_ONLY_VERIFIED: ${{ vars.COHERE_FREE_ONLY_VERIFIED }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          CEREBRAS_FREE_MODEL: ${{ vars.CEREBRAS_FREE_MODEL }}
+          CEREBRAS_FREE_ONLY_VERIFIED: ${{ vars.CEREBRAS_FREE_ONLY_VERIFIED }}
+          SILICONFLOW_API_KEY: ${{ secrets.SILICONFLOW_API_KEY }}
+          SILICONFLOW_FREE_MODEL: ${{ vars.SILICONFLOW_FREE_MODEL }}
+          SILICONFLOW_FREE_ONLY_VERIFIED: ${{ vars.SILICONFLOW_FREE_ONLY_VERIFIED }}
+          HYPERBOLIC_API_KEY: ${{ secrets.HYPERBOLIC_API_KEY }}
+          HYPERBOLIC_FREE_MODEL: ${{ vars.HYPERBOLIC_FREE_MODEL }}
+          HYPERBOLIC_FREE_ONLY_VERIFIED: ${{ vars.HYPERBOLIC_FREE_ONLY_VERIFIED }}
+          CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+          CLOUDFLARE_FREE_MODEL: ${{ vars.CLOUDFLARE_FREE_MODEL }}
+          CLOUDFLARE_FREE_ONLY_VERIFIED: ${{ vars.CLOUDFLARE_FREE_ONLY_VERIFIED }}
+          POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
+          POLLINATIONS_FREE_MODEL: ${{ vars.POLLINATIONS_FREE_MODEL }}
+          POLLINATIONS_FREE_ONLY_VERIFIED: ${{ vars.POLLINATIONS_FREE_ONLY_VERIFIED }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+          # Use the previously verified default model, but retain explicit zero-spend and enablement gates.
+          BEAST_GEMINI_ENABLED: ${{ vars.BEAST_GEMINI_ENABLED }}
+          GEMINI_FREE_ONLY_VERIFIED: ${{ vars.GEMINI_FREE_ONLY_VERIFIED }}
+          BEAST_BENCHMARK_OPENROUTER_MODELS: ${{ vars.BEAST_BENCHMARK_OPENROUTER_MODELS }}
+        run: |
+          python3 - <<'PY'
+          import os, time, statistics
+          from unittest.mock import patch
+          import beast_runner
+          from free_model_pool import free_models, request, infer, SAVED_FREE_MODELS, RECENTLY_THROTTLED_MODELS
+          from direct_providers import PROVIDERS, status, settings, infer as direct_infer
+          from beast_runner import gemini
+          from accelerator_scheduler import Task, execute as schedule
+          # Report configuration names only; never print credentials or values.
+          def missing_config(names, flags=()):
+              return [name for name in names if not os.getenv(name, "").strip()] + [
+                  name for name in flags if os.getenv(name, "") != "1"]
+          def report_config(label, names, flags=()):
+              missing = missing_config(names, flags)
+              print("Configuration", label, "READY" if not missing else "MISSING_OR_DISABLED: " + ", ".join(missing))
+          report_config("openrouter", ("OPENROUTER_API_KEY",))
+          report_config("gemini", ("GEMINI_API_KEY", "GEMINI_MODEL"), ("BEAST_GEMINI_ENABLED", "GEMINI_FREE_ONLY_VERIFIED"))
+          for provider, (_, prefix) in PROVIDERS.items():
+              required = (prefix + "_API_KEY", prefix + "_FREE_MODEL")
+              if provider == "cloudflare":
+                  required += ("CLOUDFLARE_ACCOUNT_ID",)
+              report_config(provider, required, (prefix + "_FREE_ONLY_VERIFIED",))
+          prompt = "What is 17 plus 25? Reply with the number only."
+          gemini_eligible = (
+              bool(os.getenv("GEMINI_API_KEY")) and
+              os.getenv("BEAST_GEMINI_ENABLED") == "1" and
+              os.getenv("GEMINI_FREE_ONLY_VERIFIED") == "1" and
+              bool(os.getenv("GEMINI_MODEL"))
+          )
+          print("Gemini eligibility:", "configured" if gemini_eligible else "blocked: credential, model, enablement or verified zero-spend limit missing")
+          def checked(label, call):
+              import re, urllib.error
+              def safe_error(error):
+                  match = re.search(r"(?:OpenRouter HTTP|Gemini HTTP status|HTTP Error|HTTP)\s+(\d{3})", str(error))
+                  if match:
+                      scope = next((v for v in ("openrouter_free_tier_per_minute", "openrouter_free_tier_per_day", "upstream_provider_shared_pool") if v in str(error)), "")
+                      return "HTTP " + match.group(1) + (" (" + scope + ")" if scope else "")
+                  low = str(error).lower()
+                  if "model unavailable" in low or "unexpected" in low:
+                      return "Model unavailable or mismatched"
+                  if "temporarily isolated" in low or "cooldown" in low:
+                      return "Provider cooldown"
+                  if "distributed provider gate not configured" in low:
+                      return "Distributed gate configuration missing"
+                  if "distributed provider gate unavailable" in low:
+                      return "Distributed gate unavailable"
+                  if "distributed provider slot" in low or "provider concurrency limit" in low:
+                      return "Concurrency gate failure"
+                  if "missing" in low or "disabled" in low or "invalid model" in low:
+                      return "Provider configuration missing or invalid"
+                  if "network" in low or "request failed" in low:
+                      return "Network or guarded connection failure"
+                  if "timed out" in low or "timeout" in low:
+                      return "Timeout"
+                  if "quota" in low:
+                      return "Quota or free inference unavailable"
+                  if "no text" in str(error).lower():
+                      return "Empty response"
+                  return "Provider unavailable"
+              try:
+                  result = call()
+                  if not result.get("ok"):
+                      return {"ok": False, "error": safe_error(result.get("error", ""))}
+                  answer = result.get("text", "").strip()
+                  if re.fullmatch(r"(?:42|42\.|\*\*42\*\*|`42`|\\\(42\\\))", answer):
+                      return {"ok": True, "model": result.get("model", "")}
+                  return {"ok": False, "error": "Incorrect answer format or value"}
+              except urllib.error.HTTPError as exc:
+                  return {"ok": False, "error": "HTTP " + str(exc.code)}
+              except (ValueError, TypeError, AttributeError, KeyError) as exc:
+                  import json
+                  if isinstance(exc, json.JSONDecodeError):
+                      return {"ok": False, "error": "Malformed provider response"}
+                  return {"ok": False, "error": safe_error(exc)}
+              except TimeoutError:
+                  return {"ok": False, "error": "Timeout"}
+              except urllib.error.URLError:
+                  return {"ok": False, "error": "Network failure"}
+              except Exception as exc:
+                  return {"ok": False, "error": safe_error(exc)}
+          mode = os.getenv("BEAST_ACCEPTANCE_MODE", "gemini_smoke")
+          if mode == "gemini_smoke":
+              if not gemini_eligible:
+                  raise SystemExit("BLOCKED: explicit free Gemini configuration required; no requests made")
+              value = checked("gemini", lambda: {"ok": True, **gemini({"prompt": prompt})})
+              if not value.get("ok") or not value.get("model"):
+                  raise SystemExit("Gemini smoke failed: " + value.get("error", "Missing resolved model"))
+              print("Gemini live smoke PASS; not a 5x benchmark")
+              raise SystemExit(0)
+          if mode not in ("preflight", "concurrency_smoke", "benchmark"):
+              raise SystemExit("Unknown acceptance mode; no requests made")
+          # Prefer previously successful routes, then discover currently eligible
+          # zero-price text routes using the authenticated catalog. No paid fallback.
+          proven = ",".join(SAVED_FREE_MODELS)
+          requested = list(dict.fromkeys(m.strip() for m in (os.getenv("BEAST_BENCHMARK_OPENROUTER_MODELS") or proven).split(",") if m.strip()))
+          routes = []
+          identities = set()
+          def add(label, model, call):
+              identity = model.removesuffix(":free").lower()
+              if identity and identity not in identities:
+                  identities.add(identity)
+                  routes.append((label, call))
+          # Prefer independently configured endpoints before filling remaining slots
+          # from the shared OpenRouter quota. Eligibility checks remain mandatory.
+          if gemini_eligible:
+              m = os.environ["GEMINI_MODEL"]
+              add("gemini:" + m, "google/" + m, lambda: {"ok": True, **gemini({"prompt": prompt})})
+          for p, state in status().items():
+              if state == "configured_unverified_live":
+                  _, _, m = settings(p)
+                  add(p + ":" + m, m, lambda p=p: {"ok": True, **direct_infer(p, prompt)})
+          if os.getenv("OPENROUTER_API_KEY"):
+              try:
+                  eligible = set(free_models(request("models/user").get("data", [])))
+              except ValueError:
+                  eligible = set()
+                  print("OpenRouter catalog unavailable; no OpenRouter inference will be attempted")
+              candidates = requested if os.getenv("BEAST_BENCHMARK_OPENROUTER_MODELS") else list(dict.fromkeys(requested + sorted(eligible, key=lambda m: (m in RECENTLY_THROTTLED_MODELS, m))))
+              for m in candidates:
+                  if len(routes) >= 5:
+                      break
+                  if m in eligible and not m.startswith("~") and not any(x in m.lower() for x in ("toolcall", "embedding", "moderation", "openrouter/free")):
+                      add("openrouter:" + m, m, lambda m=m: infer(m, prompt))
+          print("Eligible configured routes:", len(routes))
+          for label, _ in routes:
+              print("Candidate", label)
+          cohort = routes[:5]
+          if mode == "preflight":
+              # No token generation: inventory only, even on insufficient routes.
+              independent = sum(not label.startswith("openrouter:") for label, _ in cohort)
+              print("Configured independent routes in cohort:", independent)
+              print("Configured shared OpenRouter routes in cohort:", len(cohort) - independent)
+              print("Five-route preflight:", "ELIGIBLE; live capacity unverified" if len(cohort) == 5 else "BLOCKED; insufficient configured routes")
+              print("Read-only preflight complete; no inference attempted")
+              raise SystemExit(0)
+          if len(cohort) < 5:
+              raise SystemExit("BLOCKED: fewer than five distinct eligible free routes; no generation attempted")
+          if mode == "concurrency_smoke":
+              # A bounded intermediate check: five correct live responses with
+              # overlapping call intervals; not evidence of fivefold speedup.
+              def timed(label, call):
+                  start = time.monotonic()
+                  value = checked(label, call)
+                  return {**value, "start": start, "end": time.monotonic()}
+              report = schedule([Task(label, lambda _, label=label, call=call: timed(label, call)) for label, call in cohort], max_workers=5)
+              values = [report.values.get(label, {"ok": False, "error": "Scheduler failure"}) for label, _ in cohort]
+              for (label, _), value in zip(cohort, values):
+                  print("Concurrent", label, "PASS" if value.get("ok") else value.get("error", "FAIL"))
+              assert len(values) == 5 and all(v.get("ok") for v in values), "Five live responses required; no retries"
+              ids = [v.get("model", "").removesuffix(":free").lower() for v in values]
+              assert all(ids) and len(set(ids)) == 5, "Five distinct model IDs required"
+              assert max(v["start"] for v in values) < min(v["end"] for v in values), "Five call intervals did not overlap"
+              print("Five concurrent live calls PASS; 5x performance benchmark still required")
+              raise SystemExit(0)
+          # Three matched batches per mode, 45 generation calls maximum.
+          # Existing runner baseline measures its five-worker dispatch over the
+          # exact same guarded live inference functions, not its HTTP/API wrapper.
+          # No retries, paid fallback, credential rotation or cooldown bypass.
+          def canonical(value):
+              return value.get("model", "").removesuffix(":free").lower()
+          def serial_batch():
+              values = []
+              for label, call in cohort:
+                  value = checked(label, call)
+                  print("Serial", label, "PASS" if value["ok"] else value["error"])
+                  assert value["ok"], "Serial inference failed; stopping without retry"
+                  values.append(value)
+              return values
+          def accelerated_batch():
+              report = schedule([Task(label, lambda _, label=label, call=call: checked(label, call)) for label, call in cohort], max_workers=5)
+              return [report.values.get(label, {"ok": False, "error": "Scheduler failure"}) for label, _ in cohort]
+          def existing_batch():
+              calls = dict(cohort)
+              def dispatch(task):
+                  label = task["id"]
+                  return checked(label, calls[label])
+              with patch.object(beast_runner, "execute", dispatch):
+                  return beast_runner.run([{"id": label} for label, _ in cohort])
+          modes = {"serial": serial_batch, "existing": existing_batch, "accelerated": accelerated_batch}
+          timings = {mode: [] for mode in modes}
+          expected = None
+          orders = (("serial", "existing", "accelerated"),
+                    ("existing", "accelerated", "serial"),
+                    ("accelerated", "serial", "existing"))
+          for round_number, order in enumerate(orders, 1):
+              for mode in order:
+                  start = time.monotonic()
+                  values = modes[mode]()
+                  elapsed = time.monotonic() - start
+                  for (label, _), value in zip(cohort, values):
+                      print("Round", round_number, mode, label, "PASS" if value.get("ok") else value.get("error", "FAIL"))
+                  assert len(values) == 5 and all(v.get("ok") for v in values), "Inference failed; no further batches or retries"
+                  ids = tuple(canonical(v) for v in values)
+                  assert all(ids) and len(set(ids)) == 5, "Five distinct resolved model IDs required"
+                  if expected is None:
+                      expected = ids
+                  assert ids == expected, "Resolved model mismatch across modes"
+                  timings[mode].append(elapsed)
+                  print("Round", round_number, mode, "seconds", elapsed)
+          med = {mode: statistics.median(times) for mode, times in timings.items()}
+          serial_speedup = sum(timings["serial"]) / sum(timings["accelerated"])
+          existing_speedup = sum(timings["existing"]) / sum(timings["accelerated"])
+          print("Median seconds:", med)
+          print("Sustained serial-to-accelerated speedup:", serial_speedup)
+          print("Sustained existing-five-worker-to-accelerated speedup:", existing_speedup)
+          assert serial_speedup >= 5.0, "Measured speedup below 5x serial threshold"
+          assert existing_speedup >= 5.0, "Measured speedup below 5x existing Beast threshold"
+          PY

@@ -8,17 +8,18 @@ import os
 import re
 import urllib.request
 import urllib.error
+from connection_guard import guarded_open
 
 GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 def gemini(task):
     key = os.environ.get("GEMINI_API_KEY", "").strip()
-    model = os.environ.get("GEMINI_MODEL", GEMINI_DEFAULT_MODEL).strip()
+    model = os.environ.get("GEMINI_MODEL", "").strip()
     prompt = task.get("prompt")
     if not key:
         raise ValueError("GEMINI_API_KEY missing")
-    if os.environ.get("BEAST_GEMINI_ENABLED") != "1":
-        raise ValueError("Gemini disabled; enable only with verified free-tier quota")
+    if os.environ.get("BEAST_GEMINI_ENABLED") != "1" or os.environ.get("GEMINI_FREE_ONLY_VERIFIED") != "1":
+        raise ValueError("Gemini disabled; explicit verified free-tier eligibility required")
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
         raise ValueError("Invalid prompt")
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
@@ -26,40 +27,16 @@ def gemini(task):
     payload = {"contents":[{"parts":[{"text":prompt}]}], "generationConfig":{"maxOutputTokens":512}}
     req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent", data=json.dumps(payload).encode(), headers={"Content-Type":"application/json","x-goog-api-key":key})
     try:
-        with urllib.request.urlopen(req, timeout=45) as response:
+        with guarded_open(req, timeout=45) as response:
             data = json.load(response)
     except urllib.error.HTTPError as exc:
-        try:
-            detail = json.loads(exc.read(16384)).get('error', {})
-            message = str(detail.get('message', '')).replace(key, '[redacted]')
-            message = re.sub(r'AIza[0-9A-Za-z_-]+', '[redacted]', message)[:1000]
-        except (ValueError, TypeError, AttributeError):
-            message = 'No structured error detail'
-        if exc.code == 404:
-            # Discover supported models without generating tokens or changing billing.
-            available = []
-            page = ""
-            try:
-                for _ in range(10):
-                    url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100"
-                    if page:
-                        from urllib.parse import quote
-                        url += "&pageToken=" + quote(page, safe="")
-                    listing = urllib.request.Request(url, headers={"x-goog-api-key": key})
-                    with urllib.request.urlopen(listing, timeout=15) as response:
-                        catalog = json.load(response)
-                    available.extend(m["name"] for m in catalog.get("models", [])
-                                     if "generateContent" in m.get("supportedGenerationMethods", [])
-                                     and re.fullmatch(r"models/[a-zA-Z0-9._-]+", m.get("name", "")))
-                    page = catalog.get("nextPageToken", "")
-                    if not page:
-                        break
-            except (urllib.error.URLError, ValueError, KeyError):
-                raise ValueError("Gemini model unavailable; model discovery failed") from None
-            raise ValueError("Gemini model unavailable: " + model +
-                             "; Google error: " + message + "; supported models (verify free-tier eligibility before selection): " +
-                             ", ".join(available[:100])) from None
-        raise ValueError("Gemini HTTP status "+str(exc.code)+": "+message) from None
+        # Preserve the status category without logging provider bodies or
+        # making additional discovery requests after a failure.
+        categories = {400: "invalid request", 401: "authentication failed",
+                      402: "payment required", 403: "permission denied",
+                      404: "model unavailable", 429: "quota or rate limit"}
+        category = categories.get(exc.code, "provider error")
+        raise ValueError("Gemini HTTP status " + str(exc.code) + ": " + category) from None
     except (urllib.error.URLError, TimeoutError):
         raise ValueError("Gemini network failure") from None
     candidates = data.get("candidates", [])
@@ -67,7 +44,10 @@ def gemini(task):
     answer = "".join(p.get("text", "") for p in parts if not p.get("thought"))
     if not answer.strip():
         raise ValueError("Gemini returned no text")
-    return {"model":model,"text":answer}
+    actual = data.get("modelVersion")
+    if not isinstance(actual, str) or not actual.strip():
+        raise ValueError("Gemini resolved model unavailable")
+    return {"model":actual,"text":answer}
 
 def openrouter(task):
     key = os.environ.get("OPENROUTER_API_KEY")
@@ -110,6 +90,20 @@ def execute(task):
             result = gemini(task)
         elif kind == "openrouter":
             result = openrouter(task)
+        elif kind == "provider_status":
+            from direct_providers import status
+            result = status()
+        elif kind == "direct_ai":
+            from direct_providers import infer
+            result = infer(task.get("provider"), task.get("prompt"))
+        elif kind == "free_fast":
+            from free_model_pool import execute_fast
+            result = execute_fast(task.get("prompt"))
+        elif kind == "free_pool":
+            from free_model_pool import execute_pool
+            result = execute_pool(task.get("prompt"), task.get("count", 5), task.get("models"))
+            if not result["successful_models"]:
+                raise ValueError("No free models returned a response")
         elif kind == "sum":
             values = task["values"]
             if not isinstance(values, list) or len(values) > 10000 or any(type(v) not in (int, float) for v in values):
