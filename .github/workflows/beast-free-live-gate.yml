@@ -3,10 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Online single-call Gemini smoke or full live benchmark"
+        description: "Online Gemini smoke, five-route concurrency check, or full benchmark"
         type: choice
         options:
           - gemini_smoke
+          - concurrency_smoke
           - benchmark
         default: gemini_smoke
         required: true
@@ -152,7 +153,7 @@ jobs:
                   raise SystemExit("Gemini smoke failed: " + value.get("error", "Missing resolved model"))
               print("Gemini live smoke PASS; not a 5x benchmark")
               raise SystemExit(0)
-          if mode != "benchmark":
+          if mode not in ("concurrency_smoke", "benchmark"):
               raise SystemExit("Unknown acceptance mode; no requests made")
           # Prefer previously successful routes, then discover currently eligible
           # zero-price text routes using the authenticated catalog. No paid fallback.
@@ -165,6 +166,15 @@ jobs:
               if identity and identity not in identities:
                   identities.add(identity)
                   routes.append((label, call))
+          # Prefer independently configured endpoints before filling remaining slots
+          # from the shared OpenRouter quota. Eligibility checks remain mandatory.
+          if gemini_eligible:
+              m = os.environ["GEMINI_MODEL"]
+              add("gemini:" + m, "google/" + m, lambda: {"ok": True, **gemini({"prompt": prompt})})
+          for p, state in status().items():
+              if state == "configured_unverified_live":
+                  _, _, m = settings(p)
+                  add(p + ":" + m, m, lambda p=p: {"ok": True, **direct_infer(p, prompt)})
           if os.getenv("OPENROUTER_API_KEY"):
               try:
                   eligible = set(free_models(request("models/user").get("data", [])))
@@ -177,19 +187,29 @@ jobs:
                       break
                   if m in eligible and not m.startswith("~") and not any(x in m.lower() for x in ("toolcall", "embedding", "moderation", "openrouter/free")):
                       add("openrouter:" + m, m, lambda m=m: infer(m, prompt))
-          if gemini_eligible:
-              m = os.environ["GEMINI_MODEL"]
-              add("gemini:" + m, "google/" + m, lambda: {"ok": True, **gemini({"prompt": prompt})})
-          for p, state in status().items():
-              if state == "configured_unverified_live":
-                  _, _, m = settings(p)
-                  add(p + ":" + m, m, lambda p=p: {"ok": True, **direct_infer(p, prompt)})
           print("Eligible configured routes:", len(routes))
           for label, _ in routes:
               print("Candidate", label)
           cohort = routes[:5]
           if len(cohort) < 5:
               raise SystemExit("BLOCKED: fewer than five distinct eligible free routes; no generation attempted")
+          if mode == "concurrency_smoke":
+              # A bounded intermediate check: five correct live responses with
+              # overlapping call intervals; not evidence of fivefold speedup.
+              def timed(label, call):
+                  start = time.monotonic()
+                  value = checked(label, call)
+                  return {**value, "start": start, "end": time.monotonic()}
+              report = schedule([Task(label, lambda _, label=label, call=call: timed(label, call)) for label, call in cohort], max_workers=5)
+              values = [report.values.get(label, {"ok": False, "error": "Scheduler failure"}) for label, _ in cohort]
+              for (label, _), value in zip(cohort, values):
+                  print("Concurrent", label, "PASS" if value.get("ok") else value.get("error", "FAIL"))
+              assert len(values) == 5 and all(v.get("ok") for v in values), "Five live responses required; no retries"
+              ids = [v.get("model", "").removesuffix(":free").lower() for v in values]
+              assert all(ids) and len(set(ids)) == 5, "Five distinct model IDs required"
+              assert max(v["start"] for v in values) < min(v["end"] for v in values), "Five call intervals did not overlap"
+              print("Five concurrent live calls PASS; 5x performance benchmark still required")
+              raise SystemExit(0)
           # Three matched batches per mode, 45 generation calls maximum.
           # Existing runner baseline measures its five-worker dispatch over the
           # exact same guarded live inference functions, not its HTTP/API wrapper.
