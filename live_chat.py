@@ -13,23 +13,23 @@ header{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:ce
 /* Seafoam / sky theme; keep the existing controls and high-contrast text. */
 html,body,header,#composerDock{background:#102a3a;color:#fff}
 header{border-color:#32566a;grid-template-columns:44px minmax(0,1fr) 44px}
-#topOptions summary{color:#fff;background:#376b80}
+#topOptions summary{color:#fff;background:#598fa6}
 #topOptions summary::after{color:#a9e9ff}
-#topOptions[open] summary,#topOptionsPanel,#sidePanel,#savedPanel{background:#326276;border-color:#6b9faf}
-#topOptionsPanel select,#topOptionsPanel button:hover,#topOptionsPanel a:hover{background:#3b6f83;border-color:#8ac1d3;color:#fff}
+#topOptions[open] summary,#topOptionsPanel,#sidePanel,#savedPanel{background:#52879e;border-color:#91bfd0}
+#topOptionsPanel select,#topOptionsPanel button:hover,#topOptionsPanel a:hover{background:#6196ab;border-color:#a5d0df;color:#fff}
 #topOptionsPanel button,#topOptionsPanel a,#sidePanel button,#sidePanel a{color:#fff}
 #topOptionsPanel label,.muted,.chat-turn small{color:#e3f7ff}
-.menuBrand{font-size:13px;font-weight:700;color:#a8edc9;padding:10px 12px;border-bottom:1px solid #6b9faf}
-button,select,textarea{background:#376b80;border-color:#8ac1d3;color:#fff}
-.composer{background:#35697e;border-color:#70bed0}
+.menuBrand{font-size:13px;font-weight:700;color:#a8edc9;padding:10px 12px;border-bottom:1px solid #91bfd0}
+button,select,textarea{background:#598fa6;border-color:#a5d0df;color:#fff}
+.composer{background:#578da4;border-color:#70bed0}
 .composer textarea::placeholder{color:#e3f7ff}
 .composer #attach,.composer #voice{color:#b4eaff}
 .composer #send{background:#abefc9;color:#153b40;border:0}
 #voice[aria-pressed=true]{color:#ffb9b9}
-.chat-turn.user{background:#3c7172;color:#fff}
+.chat-turn.user{background:#599797;color:#fff}
 #greeting{color:#e5fff1}
 #processing{color:#a8edc9}
-#lookupResults,.filepanel{background:#326276;border-color:#6b9faf}
+#lookupResults,.filepanel{background:#52879e;border-color:#91bfd0}
 button:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #a8edc9;outline-offset:2px}
 /* Light sky canvas, dark text only on pale surfaces for legibility. */
 html,body,#composerDock{color-scheme:light;background:#B8E5FA;color:#153B50}
@@ -43,6 +43,13 @@ header>button{background:#DBF4FF;color:#153B50;border-color:#87BFD8}
 #topOptionsPanel select{color-scheme:dark}
 #composerDock #status{color:#153B50}
 header button:focus-visible{outline-color:#236A8B}
+
+/* Softer mid-blue surfaces: dark navy foreground for readable contrast. */
+#topOptions summary,#topOptions summary::after,#topOptionsPanel,#topOptionsPanel button,#topOptionsPanel select,#topOptionsPanel a,#topOptionsPanel label,#sidePanel,#sidePanel button,#sidePanel a,#savedPanel,#lookupResults,.filepanel,.menuBrand,.composer,.composer textarea,.composer textarea::placeholder,.composer #voice,.composer #attach,.chat-turn.user,.chat-turn.user small{color:#081f2b}
+#topOptionsPanel .muted,#sidePanel .muted,#savedPanel .muted,#lookupResults .muted,.composer .muted{color:#102b39}
+#topOptionsPanel,#sidePanel,#savedPanel,#lookupResults,#topOptionsPanel select,#composerDock .composer{color-scheme:light}
+#topOptionsPanel button:hover,#topOptionsPanel a:hover,#savedPanel button,#savedPanel textarea,#savedPanel select,#lookupResults button,#lookupResults textarea{color:#081f2b}
+#voice[aria-pressed=true]{color:#7a1721}
 </style></head><body><main><header><div class="mark" aria-hidden="true">B</div><h1>The Beast of the Earth</h1><button id="savedToggle" type="button" aria-expanded="false" aria-controls="savedPanel">📁 Files</button><a href="/api/messages" style="color:#f4c35b;padding:12px">Messages</a><button id="share" type="button" aria-label="Share Beast app">Share</button><button id="install" class="primary" type="button">Install Beast</button></header><p class="muted" id="installHelp">Tap Install Beast to request the standalone app installation.</p>
 <p class="muted">Use public, non-confidential prompts with the free AI pool.</p><label for="q">Your command</label><div class="composer"><textarea id="q" placeholder="Ask the Beast anything…"></textarea><div id="attachmentRow" class="tools" hidden><span id="attachmentName" class="muted"></span><button id="removeAttachment" type="button" aria-label="Remove attachment">×</button></div><div class="tools"><button id="attach" type="button" aria-label="Attach a file" title="Attach a file">📎</button><input id="file" type="file" hidden><select id="mode" aria-label="Choose AI" title="Choose AI"><option value="free_fast">Fast free AI (one request)</option><option value="gemini">Gemini</option><option value="free_pool">Parallel free AI pool</option><option value="all_ai">All eligible AI — 5×</option><option value="groq">Groq</option><option value="sambanova">SambaNova</option><option value="nvidia">NVIDIA</option><option value="cohere">Cohere</option><option value="cerebras">Cerebras</option><option value="siliconflow">SiliconFlow</option><option value="hyperbolic">Hyperbolic</option><option value="cloudflare">Cloudflare Workers AI</option><option value="pollinations">Pollinations</option></select><button id="clear">Clear</button><button id="voice" aria-pressed="false" hidden aria-label="Microphone" title="Microphone"><svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6"/></svg></button><button id="send" class="primary">Ask Beast</button></div><p id="attachmentHelp" class="muted" hidden>Text and handoff instructions are sent only to your selected AI when you press Ask Beast. All eligible AI mode shares the selected text with multiple providers. Embedded project files remain in the vault. Do not attach confidential information or API keys.</p></div><section id="savedPanel" class="filepanel" hidden><h2>Saved files</h2><p class="muted">Files are saved on this device in this app address, not in the cloud. Clearing browser data may remove them. Download important files as backups.</p><button id="persistFiles" type="button">Protect local storage</button><p id="fileStatus" class="muted" role="status"></p><div id="savedList"></div><button id="inboxToggle" type="button" aria-expanded="false" aria-controls="inboxPanel">ChatGPT file transfer settings</button><section class="filepanel" id="inboxPanel" hidden><h2>Private ChatGPT command &amp; file inbox</h2><p class="muted">To hand off a command from ChatGPT, send a file named *.beast-command.json with format beast-command-v1 and a prompt. Receive it here, then choose Review command in Saved files and press Send to authorize execution. Commands are never run silently.</p><p class="muted">Pair this device once. Share only the public inbox ID in ChatGPT; the private device key stays here. Files are stored in your local vault and never automatically sent to an AI.</p><label for="inboxId">Inbox ID</label><textarea id="inboxId" readonly rows="2" style="min-height:64px"></textarea><div class="tools"><button id="pairInbox" type="button">Create / show inbox ID</button><button id="copyInbox" type="button">Copy inbox ID</button><button id="syncInbox" type="button">Receive files</button><button id="unlinkInbox" type="button">Unpair device</button></div><p id="inboxStatus" role="status" class="muted"></p></section></section><p id="voiceHelp" class="muted" hidden>Voice uses your browser speech service and microphone permission.</p><div id="out" class="reply" role="status" aria-live="polite"></div><p class="muted" id="status" role="status"></p></main>
 <script>
