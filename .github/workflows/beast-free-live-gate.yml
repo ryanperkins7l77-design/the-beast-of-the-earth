@@ -113,6 +113,24 @@ jobs:
           if gemini_eligible:
               m = os.environ["GEMINI_MODEL"]
               add("gemini:" + m, "google/" + m, lambda: {"ok": True, **gemini({"prompt": prompt})})
+              # Additional documented free-tier text models, same owner-verified project.
+              # Use the shared connection guard for quota/cooldown enforcement.
+              import json, urllib.request
+              from connection_guard import guarded_open
+              def extra_gemini(model):
+                  url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"
+                  payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"maxOutputTokens": 512}}
+                  req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": os.environ["GEMINI_API_KEY"]})
+                  with guarded_open(req, timeout=45) as response:
+                      data = json.load(response)
+                  parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                  text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+                  actual = data.get("modelVersion", model)
+                  if actual != model:
+                      return {"ok": False, "error": "Unexpected resolved model"}
+                  return {"ok": bool(text.strip()), "model": actual, "text": text}
+              for extra in ("gemini-3.1-flash-lite", "gemini-3-flash-preview"):
+                  add("gemini:" + extra, "google/" + extra, lambda extra=extra: extra_gemini(extra))
           for p, state in status().items():
               if state == "configured_unverified_live":
                   _, _, m = settings(p)
