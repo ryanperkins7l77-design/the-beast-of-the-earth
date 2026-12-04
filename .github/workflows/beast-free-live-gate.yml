@@ -10,6 +10,9 @@ on:
       - adaptive_data_flow.py
 permissions:
   contents: read
+concurrency:
+  group: beast-free-live-acceptance
+  cancel-in-progress: false
 jobs:
   live:
     runs-on: ubuntu-latest
@@ -25,23 +28,34 @@ jobs:
           python3 - <<'PY'
           import os, time
           from free_model_pool import free_models, request, infer, execute_pool
-          from adaptive_data_flow import catalog_cache
+          from adaptive_data_flow import catalog_cache, AdaptiveRouter
           assert os.getenv("OPENROUTER_API_KEY"), "Missing CI credential"
-          models = catalog_cache.get(os.environ["OPENROUTER_API_KEY"], lambda: free_models(request("models").get("data", [])))[:5]
-          assert len(models) == 5, "Insufficient free models"
+          eligible = catalog_cache.get(os.environ["OPENROUTER_API_KEY"], lambda: free_models(request("models").get("data", [])))
+          # The previous acceptance attempts reported a shared upstream pool 429
+          # on Gemma. Defer that family for this separate bounded benchmark.
+          # All account/host cooldowns remain in effect; never retry a 429 here.
+          candidates = [m for m in eligible if not m.startswith("google/")]
+          models = AdaptiveRouter().choose(candidates, 5)
+          assert len(models) == 5 and len({m.split("/", 1)[0] for m in models}) == 5, "Insufficient diverse free model families"
+          print("Selected free models:", ", ".join(models))
           prompt = "What is 17 plus 25? Reply with the number only."
           start = time.monotonic()
-          serial = [infer(m, prompt) for m in models]
+          serial = []
+          for m in models:
+              result = infer(m, prompt)
+              serial.append(result)
+              if not result.get("ok"):
+                  break  # Respect the connection guard; do not probe further.
           serial_seconds = time.monotonic() - start
           for r in serial:
               print("Serial", r.get("model"), "PASS" if r.get("ok") and r.get("text","").strip()=="42" else r.get("error","Unexpected synthetic answer"))
-          assert all(r.get("ok") and r.get("text","").strip()=="42" for r in serial), "Serial inference failed"
+          assert len(serial) == 5 and all(r.get("ok") and r.get("text","").strip()=="42" for r in serial), "Serial inference failed"
           start = time.monotonic()
           parallel = execute_pool(prompt, 5, models)
           parallel_seconds = time.monotonic() - start
           for r in parallel["results"]:
               print("Parallel", r.get("model"), "PASS" if r.get("ok") and r.get("text","").strip()=="42" else r.get("error","Unexpected synthetic answer"))
-          assert all(r.get("ok") and r.get("text","").strip()=="42" for r in parallel["results"]), "Parallel inference failed"
+          assert len(parallel["results"]) == 5 and all(r.get("ok") and r.get("text","").strip()=="42" for r in parallel["results"]), "Parallel inference failed"
           speedup = serial_seconds / parallel_seconds
           print("Serial seconds:", serial_seconds, "Parallel seconds:", parallel_seconds, "Speedup:", speedup)
           assert speedup >= 5.0, "Measured speedup below the required 5x threshold"
