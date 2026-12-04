@@ -87,12 +87,14 @@ const label=document.querySelector('label[for=q]');label.style.position='absolut
 const disclaimer=Array.from(main.children).find(e=>e.tagName==='P'&&e.textContent.startsWith('Combined AI'));if(disclaimer)dock.append(disclaimer);
 const processing=document.createElement('div');processing.id='processing';processing.hidden=true;processing.setAttribute('role','status');const processingLabel=document.createTextNode('Working a little magic');processing.append(processingLabel);
 // Wordcraft: visible educational text, local history, no extra AI calls.
-const wordcraftLexicon='dog god live evil lived devil stressed desserts reward drawer loop pool parts strap diaper repaid deliver reviled star rats stop pots tops spot ten net saw was raw war time emit mood doom room moor step pets smart trams straw warts flow wolf rail liar dial laid gat tag tap pat tip pit sleep peels snap pans flow wolf noon level civic radar refer rotor stats solos kayak madam deed sees redder racecar'.split(' ');
+const wordcraftLexicon='tool loot money venom time emit lime mile dog god live evil lived devil stressed desserts reward drawer loop pool parts strap diaper repaid deliver reviled star rats stop pots tops spot ten net saw was raw war time emit mood doom room moor step pets smart trams straw warts flow wolf rail liar dial laid gat tag tap pat tip pit sleep peels snap pans flow wolf noon level civic radar refer rotor stats solos kayak madam deed sees redder racecar'.split(' ');
 const wordcraftLessons=[
  'dog is god backwards',
+ 'tool is loot backwards',
  'your hand → pay visual interpretation depends on the lettering',
  'your shaped → paydays visual interpretation depends on the lettering',
- 'venom and reversed money differ by v and y, three alphabet positions apart',
+ 'venom is money backwards with a v instead of a y',
+ 'money backwards is yenom; replacing y with v gives venom, a three-position alphabet shift',
  'lowercase letters can be rotated or mirrored; the result depends on the font',
  'left-to-right and right-to-left are distinct reading directions',
  'reverse syllables and reverse letters are different operations',
@@ -103,6 +105,20 @@ const wordcraftLessons=[
  'a rotated word is a typographic interpretation, not an exact reversal'
 ];
 const wordcraftSet=new Set(wordcraftLexicon);
+function reverseSubstitution(source,target){
+ const reversed=Array.from(source).reverse().join('');
+ if(reversed.length!==target.length||source===target)return null;
+ const changes=[];
+ for(let i=0;i<reversed.length;i++)if(reversed[i]!==target[i])changes.push([reversed[i],target[i]]);
+ if(changes.length!==1)return null;
+ const [from,to]=changes[0];
+ return {from,to,shift:Math.abs(from.charCodeAt(0)-to.charCodeAt(0))};
+}
+for(const source of wordcraftSet)for(const target of wordcraftSet){
+ const change=reverseSubstitution(source,target);
+ if(change)wordcraftLessons.push(target+' is '+source+' backwards with '+change.to+' instead of '+change.from+' (alphabet shift '+change.shift+')');
+}
+
 for(const word of wordcraftSet){
  const reverse=Array.from(word).reverse().join('');
  if(word!==reverse&&wordcraftSet.has(reverse))wordcraftLessons.push(word+' is '+reverse+' backwards');
