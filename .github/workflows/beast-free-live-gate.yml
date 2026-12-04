@@ -35,21 +35,38 @@ jobs:
           # on Gemma. Defer that family for this separate bounded benchmark.
           # All account/host cooldowns remain in effect; never retry a 429 here.
           candidates = [m for m in eligible if not m.startswith("google/")]
-          models = AdaptiveRouter().choose(candidates, 5)
-          assert len(models) == 5 and len({m.split("/", 1)[0] for m in models}) == 5, "Insufficient diverse free model families"
-          print("Selected free models:", ", ".join(models))
+          # Allow at most two replacements for model-specific 404s only.
+          # Never substitute after account/provider rate limits or auth errors.
+          ranked = AdaptiveRouter().choose(candidates, 7)
+          assert len({m.split("/", 1)[0] for m in ranked}) >= 5, "Insufficient diverse free model families"
+          print("Candidate free models:", ", ".join(ranked))
           prompt = "What is 17 plus 25? Reply with the number only."
-          start = time.monotonic()
-          serial = []
-          for m in models:
+          models = []
+          families = set()
+          serial_seconds = 0.0
+          discovery_start = time.monotonic()
+          for m in ranked:
+              family = m.split("/", 1)[0]
+              if family in families:
+                  continue
+              start = time.monotonic()
               result = infer(m, prompt)
-              serial.append(result)
-              if not result.get("ok"):
-                  break  # Respect the connection guard; do not probe further.
-          serial_seconds = time.monotonic() - start
-          for r in serial:
-              print("Serial", r.get("model"), "PASS" if r.get("ok") and r.get("text","").strip()=="42" else r.get("error","Unexpected synthetic answer"))
-          assert len(serial) == 5 and all(r.get("ok") and r.get("text","").strip()=="42" for r in serial), "Serial inference failed"
+              elapsed = time.monotonic() - start
+              if result.get("ok") and result.get("text", "").strip() == "42":
+                  models.append(m)
+                  families.add(family)
+                  serial_seconds += elapsed
+                  print("Serial", m, "PASS")
+              elif result.get("error", "").startswith("OpenRouter HTTP 404"):
+                  print("Serial", m, "UNAVAILABLE (404); catalog replacement")
+              else:
+                  print("Serial", m, result.get("error", "Unexpected synthetic answer"))
+                  break
+              if len(models) == 5:
+                  break
+          print("Serial discovery wall seconds:", time.monotonic() - discovery_start)
+          assert len(models) == 5, "Five successful serial model responses required"
+          print("Benchmark cohort:", ", ".join(models))
           start = time.monotonic()
           parallel = execute_pool(prompt, 5, models)
           parallel_seconds = time.monotonic() - start
