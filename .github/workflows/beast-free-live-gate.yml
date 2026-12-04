@@ -8,6 +8,8 @@ on:
       - accelerator_scheduler.py
       - connection_guard.py
       - adaptive_data_flow.py
+      - direct_providers.py
+      - beast_runner.py
 permissions:
   contents: read
 concurrency:
@@ -24,63 +26,104 @@ jobs:
       - name: Bounded free inference comparison
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_FREE_MODEL: ${{ vars.GROQ_FREE_MODEL }}
+          GROQ_FREE_ONLY_VERIFIED: ${{ vars.GROQ_FREE_ONLY_VERIFIED }}
+          SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
+          SAMBANOVA_FREE_MODEL: ${{ vars.SAMBANOVA_FREE_MODEL }}
+          SAMBANOVA_FREE_ONLY_VERIFIED: ${{ vars.SAMBANOVA_FREE_ONLY_VERIFIED }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          NVIDIA_FREE_MODEL: ${{ vars.NVIDIA_FREE_MODEL }}
+          NVIDIA_FREE_ONLY_VERIFIED: ${{ vars.NVIDIA_FREE_ONLY_VERIFIED }}
+          COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
+          COHERE_FREE_MODEL: ${{ vars.COHERE_FREE_MODEL }}
+          COHERE_FREE_ONLY_VERIFIED: ${{ vars.COHERE_FREE_ONLY_VERIFIED }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          CEREBRAS_FREE_MODEL: ${{ vars.CEREBRAS_FREE_MODEL }}
+          CEREBRAS_FREE_ONLY_VERIFIED: ${{ vars.CEREBRAS_FREE_ONLY_VERIFIED }}
+          SILICONFLOW_API_KEY: ${{ secrets.SILICONFLOW_API_KEY }}
+          SILICONFLOW_FREE_MODEL: ${{ vars.SILICONFLOW_FREE_MODEL }}
+          SILICONFLOW_FREE_ONLY_VERIFIED: ${{ vars.SILICONFLOW_FREE_ONLY_VERIFIED }}
+          HYPERBOLIC_API_KEY: ${{ secrets.HYPERBOLIC_API_KEY }}
+          HYPERBOLIC_FREE_MODEL: ${{ vars.HYPERBOLIC_FREE_MODEL }}
+          HYPERBOLIC_FREE_ONLY_VERIFIED: ${{ vars.HYPERBOLIC_FREE_ONLY_VERIFIED }}
+          CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+          CLOUDFLARE_FREE_MODEL: ${{ vars.CLOUDFLARE_FREE_MODEL }}
+          CLOUDFLARE_FREE_ONLY_VERIFIED: ${{ vars.CLOUDFLARE_FREE_ONLY_VERIFIED }}
+          POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
+          POLLINATIONS_FREE_MODEL: ${{ vars.POLLINATIONS_FREE_MODEL }}
+          POLLINATIONS_FREE_ONLY_VERIFIED: ${{ vars.POLLINATIONS_FREE_ONLY_VERIFIED }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          BEAST_GEMINI_ENABLED: ${{ vars.BEAST_GEMINI_ENABLED }}
+          BEAST_BENCHMARK_OPENROUTER_MODELS: ${{ vars.BEAST_BENCHMARK_OPENROUTER_MODELS }}
         run: |
           python3 - <<'PY'
           import os, time
-          from free_model_pool import free_models, request, infer, execute_pool
-          from adaptive_data_flow import catalog_cache, AdaptiveRouter
-          assert os.getenv("OPENROUTER_API_KEY"), "Missing CI credential"
-          # Resolve account-specific routability before sending any prompts.
-          # Keep the existing no-data-collection and zero-price inference policy.
-          catalog = request("models/user").get("data", [])
-          eligible = free_models(catalog)
-          unavailable = {"liquid/lfm-3-1.7b:free", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "particle-ai/particle-1:free"}
-          # Exclude documented tool-only model, aliases, and the recently failing cohort.
-          # These exclusions are scoped to this acceptance run, not a permanent ban.
-          candidates = [m for m in eligible if m not in unavailable and m != "scaledown/toolcall:free" and not m.startswith(("~", "google/"))]
-          print("Account-filtered free models:", len(eligible), "Eligible benchmark models:", len(candidates))
-          ranked = AdaptiveRouter().choose(candidates, 7)
-          print("Candidate free models:", ", ".join(ranked))
-          assert len(ranked) >= 5, "Insufficient eligible free chat models; no inference attempted"
+          from free_model_pool import free_models, request, infer
+          from direct_providers import status, settings, infer as direct_infer
+          from beast_runner import gemini
+          from accelerator_scheduler import Task, execute as schedule
           prompt = "What is 17 plus 25? Reply with the number only."
-          models = []
-          resolved = set()
-          replacements = 0
-          serial_seconds = 0.0
-          discovery_start = time.monotonic()
-          for m in ranked:
-              start = time.monotonic()
-              result = infer(m, prompt)
-              elapsed = time.monotonic() - start
-              if result.get("ok") and result.get("text", "").strip() == "42":
-                  actual = result.get("model", m).removesuffix(":free")
-                  if actual in resolved:
-                      print("Serial", m, "DUPLICATE resolved model")
-                      break
-                  resolved.add(actual)
-                  models.append(m)
-                  serial_seconds += elapsed
-                  print("Serial", m, "PASS")
-              elif result.get("error", "").startswith("OpenRouter HTTP 404"):
-                  replacements += 1
-                  print("Serial", m, "UNAVAILABLE (404); catalog replacement")
-                  if replacements > 2:
-                      break
-              else:
-                  print("Serial", m, result.get("error", "Unexpected synthetic answer"))
-                  break
-              if len(models) == 5:
-                  break
-          print("Serial discovery wall seconds:", time.monotonic() - discovery_start)
-          assert len(models) == 5, "Five successful serial model responses required"
-          print("Benchmark cohort:", ", ".join(models))
+          # Previously successful routes only by default; operators may configure
+          # other independently verified free routes after provider recovery.
+          proven = "baidu/ernie-5.5-flash-preview:free,recursive/flint-v1.1:free"
+          requested = list(dict.fromkeys(m.strip() for m in (os.getenv("BEAST_BENCHMARK_OPENROUTER_MODELS") or proven).split(",") if m.strip()))
+          routes = []
+          identities = set()
+          def add(label, model, call):
+              identity = model.removesuffix(":free").lower()
+              if identity and identity not in identities:
+                  identities.add(identity)
+                  routes.append((label, call))
+          if os.getenv("OPENROUTER_API_KEY"):
+              try:
+                  eligible = set(free_models(request("models/user").get("data", [])))
+              except ValueError:
+                  eligible = set()
+                  print("OpenRouter catalog unavailable; no OpenRouter inference will be attempted")
+              for m in requested:
+                  if m in eligible and not m.startswith("~") and m != "scaledown/toolcall:free":
+                      add("openrouter:" + m, m, lambda m=m: infer(m, prompt))
+          if os.getenv("GEMINI_API_KEY") and os.getenv("BEAST_GEMINI_ENABLED") == "1" and os.getenv("GEMINI_MODEL"):
+              m = os.environ["GEMINI_MODEL"]
+              add("gemini:" + m, "google/" + m, lambda: {"ok": True, **gemini({"prompt": prompt})})
+          for p, state in status().items():
+              if state == "configured_unverified_live":
+                  _, _, m = settings(p)
+                  add(p + ":" + m, m, lambda p=p: {"ok": True, **direct_infer(p, prompt)})
+          print("Eligible configured routes:", len(routes))
+          for label, _ in routes:
+              print("Candidate", label)
+          assert len(routes) >= 5, "BLOCKED: fewer than five distinct eligible free routes; no inference attempted"
+          cohort = routes[:5]
+          def checked(label, call):
+              try:
+                  result = call()
+                  if result.get("ok") and result.get("text", "").strip() == "42":
+                      return {"ok": True, "model": result.get("model", "")}
+                  return {"ok": False, "error": "No correct live answer"}
+              except Exception:
+                  return {"ok": False, "error": "Provider unavailable"}
           start = time.monotonic()
-          parallel = execute_pool(prompt, 5, models)
+          serial = []
+          for label, call in cohort:
+              value = checked(label, call)
+              print("Serial", label, "PASS" if value["ok"] else "FAIL")
+              assert value["ok"], "Serial inference failed; no retries or substitutions"
+              serial.append(value)
+          serial_seconds = time.monotonic() - start
+          start = time.monotonic()
+          report = schedule([Task(label, lambda _, label=label, call=call: checked(label, call)) for label, call in cohort], max_workers=5)
           parallel_seconds = time.monotonic() - start
-          for r in parallel["results"]:
-              print("Parallel", r.get("model"), "PASS" if r.get("ok") and r.get("text","").strip()=="42" else r.get("error","Unexpected synthetic answer"))
-          assert len({r.get("model", "").removesuffix(":free") for r in parallel["results"]}) == 5, "Five distinct resolved models required"
-          assert len(parallel["results"]) == 5 and all(r.get("ok") and r.get("text","").strip()=="42" for r in parallel["results"]), "Parallel inference failed"
+          for label, _ in cohort:
+              print("Parallel", label, "PASS" if report.values.get(label, {}).get("ok") else "FAIL")
+          assert all(report.values.get(label, {}).get("ok") for label, _ in cohort), "Parallel inference failed"
+          def canonical(value):
+              return value.get("model", "").removesuffix(":free").lower()
+          assert len({canonical(v) for v in serial}) == 5 and all(canonical(v) for v in serial), "Five distinct serial model IDs required"
+          assert {canonical(v) for v in serial} == {canonical(v) for v in report.values.values()}, "Serial and parallel models must match"
           speedup = serial_seconds / parallel_seconds
           print("Serial seconds:", serial_seconds, "Parallel seconds:", parallel_seconds, "Speedup:", speedup)
           assert speedup >= 5.0, "Measured speedup below the required 5x threshold"
