@@ -72,7 +72,7 @@ jobs:
           import os, time, statistics
           from unittest.mock import patch
           import beast_runner
-          from free_model_pool import free_models, request, infer, SAVED_FREE_MODELS
+          from free_model_pool import free_models, request, infer, SAVED_FREE_MODELS, RECENTLY_THROTTLED_MODELS
           from direct_providers import PROVIDERS, status, settings, infer as direct_infer
           from beast_runner import gemini
           from accelerator_scheduler import Task, execute as schedule
@@ -185,7 +185,7 @@ jobs:
               except ValueError:
                   eligible = set()
                   print("OpenRouter catalog unavailable; no OpenRouter inference will be attempted")
-              candidates = requested if os.getenv("BEAST_BENCHMARK_OPENROUTER_MODELS") else list(dict.fromkeys(requested + sorted(eligible)))
+              candidates = requested if os.getenv("BEAST_BENCHMARK_OPENROUTER_MODELS") else list(dict.fromkeys(requested + sorted(eligible, key=lambda m: (m in RECENTLY_THROTTLED_MODELS, m))))
               for m in candidates:
                   if len(routes) >= 5:
                       break
