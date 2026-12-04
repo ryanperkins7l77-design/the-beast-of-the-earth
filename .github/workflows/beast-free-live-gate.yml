@@ -84,8 +84,8 @@ jobs:
                   required += ("CLOUDFLARE_ACCOUNT_ID",)
               report_config(provider, required, (prefix + "_FREE_ONLY_VERIFIED",))
           prompt = "What is 17 plus 25? Reply with the number only."
-          # Previously successful routes only by default; operators may configure
-          # other independently verified free routes after provider recovery.
+          # Prefer previously successful routes, then discover currently eligible
+          # zero-price text routes using the authenticated catalog. No paid fallback.
           proven = "baidu/ernie-5.5-flash-preview:free,recursive/flint-v1.1:free"
           requested = list(dict.fromkeys(m.strip() for m in (os.getenv("BEAST_BENCHMARK_OPENROUTER_MODELS") or proven).split(",") if m.strip()))
           routes = []
@@ -101,8 +101,11 @@ jobs:
               except ValueError:
                   eligible = set()
                   print("OpenRouter catalog unavailable; no OpenRouter inference will be attempted")
-              for m in requested:
-                  if m in eligible and not m.startswith("~") and m != "scaledown/toolcall:free":
+              candidates = requested if os.getenv("BEAST_BENCHMARK_OPENROUTER_MODELS") else list(dict.fromkeys(requested + sorted(eligible)))
+              for m in candidates:
+                  if len(routes) >= 5:
+                      break
+                  if m in eligible and not m.startswith("~") and not any(x in m.lower() for x in ("toolcall", "embedding", "moderation", "openrouter/free")):
                       add("openrouter:" + m, m, lambda m=m: infer(m, prompt))
           gemini_eligible = (
               bool(os.getenv("GEMINI_API_KEY")) and
@@ -121,7 +124,6 @@ jobs:
           print("Eligible configured routes:", len(routes))
           for label, _ in routes:
               print("Candidate", label)
-          assert len(routes) >= 5, "BLOCKED: fewer than five distinct eligible free routes; full benchmark not attempted"
           cohort = routes[:5]
           def checked(label, call):
               import re, urllib.error
@@ -157,6 +159,14 @@ jobs:
                   return {"ok": False, "error": "Network failure"}
               except Exception as exc:
                   return {"ok": False, "error": safe_error(exc)}
+          # A partial cohort can demonstrate live provider connectivity, never full acceptance.
+          if len(cohort) < 5:
+              for label, call in cohort:
+                  value = checked(label, call)
+                  print("Partial live acceptance", label, "PASS" if value["ok"] else value["error"])
+                  if not value["ok"]:
+                      break
+              raise SystemExit("BLOCKED: fewer than five distinct eligible free routes; full benchmark not attempted")
           # Three matched batches per mode, 45 generation calls maximum.
           # Existing runner baseline measures its five-worker dispatch over the
           # exact same guarded live inference functions, not its HTTP/API wrapper.
