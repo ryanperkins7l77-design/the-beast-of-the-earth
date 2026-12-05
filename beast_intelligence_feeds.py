@@ -1,0 +1,81 @@
+"""Bounded public intelligence retrieval. Fixed endpoints, no private data or credentials."""
+import argparse
+import hashlib
+import json
+import os
+import sqlite3
+import time
+import urllib.request
+import urllib.error
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+
+FEEDS = {
+    "worldbank": ("https://api.worldbank.org/v2/country/all?format=json&per_page=5",3600),
+    "wikidata": ("https://www.wikidata.org/wiki/Special:EntityData/Q42.json",86400),
+    "noaa-space-weather": ("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json",900),
+    "nasa-exoplanets": ("https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select%20top%205%20pl_name%20from%20pscomppars&format=json",86400),
+    "openalex": ("https://api.openalex.org/works?per_page=1",86400),
+}
+MAX_BYTES=2_000_000
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):
+        return None
+
+def request_json(url):
+    req=urllib.request.Request(url,headers={"User-Agent":"BeastIntelligence/1.0 (https://github.com/ryanperkins7l77-design/the-beast-of-the-earth)","Accept":"application/json"})
+    with urllib.request.build_opener(NoRedirect()).open(req,timeout=20) as response:
+        raw=response.read(MAX_BYTES+1)
+    if len(raw)>MAX_BYTES:
+        raise ValueError("Response exceeds limit")
+    return json.loads(raw)
+
+def validate(name,data):
+    if name=="worldbank":
+        return isinstance(data,list) and len(data)==2 and isinstance(data[1],list) and bool(data[1])
+    if name=="wikidata":
+        return isinstance(data,dict) and "Q42" in data.get("entities",{})
+    if name=="noaa-space-weather":
+        return isinstance(data,list) and len(data)>1 and isinstance(data[0],list)
+    if name=="nasa-exoplanets":
+        return isinstance(data,list) and bool(data) and all(isinstance(x,dict) and "pl_name" in x for x in data)
+    if name=="openalex":
+        return isinstance(data,dict) and isinstance(data.get("results"),list) and bool(data["results"])
+    return False
+
+def collect(db_path,names=None,fetch=request_json):
+    names=list(FEEDS) if names is None else list(dict.fromkeys(names))
+    if any(n not in FEEDS for n in names):
+        raise ValueError("Unregistered feed")
+    with closing(sqlite3.connect(db_path)) as db,db:
+        db.execute("CREATE TABLE IF NOT EXISTS intelligence_cache(feed TEXT PRIMARY KEY,url TEXT, retrieved REAL, digest TEXT, body TEXT)")
+    def one(name):
+        url,ttl=FEEDS[name]
+        with closing(sqlite3.connect(db_path,timeout=30)) as db:
+            old=db.execute("SELECT retrieved,digest FROM intelligence_cache WHERE feed=?",(name,)).fetchone()
+        if old and time.time()-old[0]<ttl:
+            return {"feed":name,"status":"cached","sha256":old[1],"retrieved":old[0],"source":url}
+        try:
+            data=fetch(url)
+            if not validate(name,data):
+                raise ValueError("Unexpected response schema")
+            body=json.dumps(data,sort_keys=True,allow_nan=False)
+            digest=hashlib.sha256(body.encode()).hexdigest()
+            now=time.time()
+            with closing(sqlite3.connect(db_path,timeout=30)) as db,db:
+                db.execute("INSERT OR REPLACE INTO intelligence_cache VALUES(?,?,?,?,?)",(name,url,now,digest,body))
+            return {"feed":name,"status":"retrieved","sha256":digest,"retrieved":now,"source":url}
+        except urllib.error.HTTPError as exc:
+            return {"feed":name,"status":"blocked","error":"HTTP "+str(exc.code),"source":url}
+        except Exception as exc:
+            return {"feed":name,"status":"blocked","error":type(exc).__name__,"source":url}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        return list(pool.map(one,names))
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("--db",required=True)
+    p.add_argument("--feed",action="append",choices=list(FEEDS))
+    a=p.parse_args()
+    print(json.dumps(collect(a.db,a.feed),indent=2))
