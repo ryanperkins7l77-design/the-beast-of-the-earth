@@ -27,13 +27,18 @@ class PWATests(unittest.TestCase):
         for marker in ('rel="manifest"', 'beforeinstallprompt', 'serviceWorker.register', 'id="clear"', 'id="voice"'):
             self.assertIn(marker,PAGE)
     def test_attachment_wiring(self):
-        for marker in ('id="attach"', 'id="file"', 'id="removeAttachment"', 'picker.onchange', 'file.text()', 'handoffText(content)', 'content.length>16000', 'prompt.length>20000', 'JSON.stringify({prompt,mode})', 'clearAttachment();q.value'):
+        for marker in ('id="attach"', 'id="file"', 'id="removeAttachment"', 'picker.onchange', 'TextDecoder', 'handoffText(content)', 'content.length>16000', 'prompt.length>20000', 'JSON.stringify({prompt,mode})', 'clearAttachment();q.value'):
             self.assertIn(marker, PAGE)
         self.assertEqual(PAGE.count("confirm("), 1)
         self.assertIn("confirm('Unpair this device?", PAGE)
         self.assertNotIn("innerHTML", PAGE)
     def test_file_vault_wiring(self):
-        for marker in ('id="savedPanel"', 'indexedDB.open', 'saveOriginal(file)', 'tx.oncomplete', 'MAX_TOTAL', 'downloadSaved', 'removeSaved', 'readForChat(record.blob', 'navigator.storage?.persist'):
+        for marker in ('id="savedPanel"', 'indexedDB.open', 'saveOriginal(item)', 'tx.oncomplete', 'MAX_TOTAL', 'downloadSaved', 'removeSaved', 'readForChat(record.blob', 'navigator.storage?.persist'):
+            self.assertIn(marker, PAGE)
+    def test_unified_ui(self):
+        self.assertNotIn('<select id="mode"', PAGE)
+        self.assertNotIn("getElementById('mode')", PAGE)
+        for marker in ('id="routingStatus"', 'type="file" multiple', 'id="searchMemory"', 'id="editReply"', 'id="copyReply"', 'id="saveReply"'):
             self.assertIn(marker, PAGE)
     def test_unknown_asset(self):
         self.assertIsNone(asset("invalid"))
