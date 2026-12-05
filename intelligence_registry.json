@@ -1,0 +1,779 @@
+{
+  "schema_version": 1,
+  "repository_ids": [
+    "country:AF",
+    "country:AL",
+    "country:DZ",
+    "country:AD",
+    "country:AO",
+    "country:AG",
+    "country:AR",
+    "country:AM",
+    "country:AU",
+    "country:AT",
+    "country:AZ",
+    "country:BS",
+    "country:BH",
+    "country:BD",
+    "country:BB",
+    "country:BY",
+    "country:BE",
+    "country:BZ",
+    "country:BJ",
+    "country:BT",
+    "country:BO",
+    "country:BA",
+    "country:BW",
+    "country:BR",
+    "country:BN",
+    "country:BG",
+    "country:BF",
+    "country:BI",
+    "country:CV",
+    "country:KH",
+    "country:CM",
+    "country:CA",
+    "country:CF",
+    "country:TD",
+    "country:CL",
+    "country:CN",
+    "country:CO",
+    "country:KM",
+    "country:CG",
+    "country:CD",
+    "country:CR",
+    "country:CI",
+    "country:HR",
+    "country:CU",
+    "country:CY",
+    "country:CZ",
+    "country:DK",
+    "country:DJ",
+    "country:DM",
+    "country:DO",
+    "country:EC",
+    "country:EG",
+    "country:SV",
+    "country:GQ",
+    "country:ER",
+    "country:EE",
+    "country:SZ",
+    "country:ET",
+    "country:FJ",
+    "country:FI",
+    "country:FR",
+    "country:GA",
+    "country:GM",
+    "country:GE",
+    "country:DE",
+    "country:GH",
+    "country:GR",
+    "country:GD",
+    "country:GT",
+    "country:GN",
+    "country:GW",
+    "country:GY",
+    "country:HT",
+    "country:HN",
+    "country:HU",
+    "country:IS",
+    "country:IN",
+    "country:ID",
+    "country:IR",
+    "country:IQ",
+    "country:IE",
+    "country:IL",
+    "country:IT",
+    "country:JM",
+    "country:JP",
+    "country:JO",
+    "country:KZ",
+    "country:KE",
+    "country:KI",
+    "country:KP",
+    "country:KR",
+    "country:KW",
+    "country:KG",
+    "country:LA",
+    "country:LV",
+    "country:LB",
+    "country:LS",
+    "country:LR",
+    "country:LY",
+    "country:LI",
+    "country:LT",
+    "country:LU",
+    "country:MG",
+    "country:MW",
+    "country:MY",
+    "country:MV",
+    "country:ML",
+    "country:MT",
+    "country:MH",
+    "country:MR",
+    "country:MU",
+    "country:MX",
+    "country:FM",
+    "country:MD",
+    "country:MC",
+    "country:MN",
+    "country:ME",
+    "country:MA",
+    "country:MZ",
+    "country:MM",
+    "country:NA",
+    "country:NR",
+    "country:NP",
+    "country:NL",
+    "country:NZ",
+    "country:NI",
+    "country:NE",
+    "country:NG",
+    "country:MK",
+    "country:NO",
+    "country:OM",
+    "country:PK",
+    "country:PW",
+    "country:PS",
+    "country:PA",
+    "country:PG",
+    "country:PY",
+    "country:PE",
+    "country:PH",
+    "country:PL",
+    "country:PT",
+    "country:QA",
+    "country:RO",
+    "country:RU",
+    "country:RW",
+    "country:KN",
+    "country:LC",
+    "country:VC",
+    "country:WS",
+    "country:SM",
+    "country:ST",
+    "country:SA",
+    "country:SN",
+    "country:RS",
+    "country:SC",
+    "country:SL",
+    "country:SG",
+    "country:SK",
+    "country:SI",
+    "country:SB",
+    "country:SO",
+    "country:ZA",
+    "country:SS",
+    "country:ES",
+    "country:LK",
+    "country:SD",
+    "country:SR",
+    "country:SE",
+    "country:CH",
+    "country:SY",
+    "country:TJ",
+    "country:TZ",
+    "country:TH",
+    "country:TL",
+    "country:TG",
+    "country:TO",
+    "country:TT",
+    "country:TN",
+    "country:TR",
+    "country:TM",
+    "country:TV",
+    "country:UG",
+    "country:UA",
+    "country:AE",
+    "country:GB",
+    "country:US",
+    "country:UY",
+    "country:UZ",
+    "country:VU",
+    "country:VA",
+    "country:VE",
+    "country:VN",
+    "country:YE",
+    "country:ZM",
+    "country:ZW",
+    "antarctica",
+    "space:stations-microgravity",
+    "space:satellites-earth-observation",
+    "space:solar",
+    "space:space-weather",
+    "space:lunar",
+    "space:mars",
+    "space:planetary",
+    "space:exoplanets",
+    "space:deep-space",
+    "space:high-energy",
+    "space:heliophysics",
+    "space:small-bodies",
+    "subject:oceanic",
+    "subject:atmospheric",
+    "subject:geological",
+    "subject:technological",
+    "subject:financial",
+    "subject:commercial",
+    "subject:medical",
+    "subject:scientific",
+    "subject:historical",
+    "subject:legal",
+    "subject:energy",
+    "subject:cybersecurity"
+  ],
+  "shared_sources": [
+    {
+      "name": "Wikidata",
+      "url": "https://www.wikidata.org/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "Wikipedia",
+      "url": "https://www.wikipedia.org/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "World Bank",
+      "url": "https://data.worldbank.org/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "Common Crawl",
+      "url": "https://commoncrawl.org/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "GDELT",
+      "url": "https://gdeltproject.org/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "OpenAlex",
+      "url": "https://openalex.org/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "UN Data",
+      "url": "https://data.un.org/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "Data Commons",
+      "url": "https://datacommons.org/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "WHO",
+      "url": "https://www.who.int/data",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "IMF",
+      "url": "https://data.imf.org/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "SCAR",
+      "url": "https://scar.org/",
+      "scope": "antarctica",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "Australian Antarctic Data Centre",
+      "url": "https://data.aad.gov.au/",
+      "scope": "antarctica",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "British Antarctic Survey",
+      "url": "https://www.bas.ac.uk/",
+      "scope": "antarctica",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "US Antarctic Program",
+      "url": "https://www.usap.gov/",
+      "scope": "antarctica",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "Antarctic Treaty Secretariat",
+      "url": "https://www.ats.aq/",
+      "scope": "antarctica",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "NSIDC",
+      "url": "https://nsidc.org/",
+      "scope": "antarctica",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "SOOS",
+      "url": "https://soos.aq/",
+      "scope": "antarctica",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "Polar Geospatial Center",
+      "url": "https://www.pgc.umn.edu/",
+      "scope": "antarctica",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "Antarctic Biodiversity Portal",
+      "url": "https://www.biodiversity.aq/",
+      "scope": "antarctica",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "Norwegian Polar Institute",
+      "url": "https://www.npolar.no/en/",
+      "scope": "antarctica",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "NASA OSDR",
+      "url": "https://osdr.nasa.gov/",
+      "scope": "space:stations-microgravity",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "NASA Earthdata",
+      "url": "https://search.earthdata.nasa.gov/",
+      "scope": "space:satellites-earth-observation",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "NASA SDAC",
+      "url": "https://sdac.virtualsolar.org/",
+      "scope": "space:solar",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "NOAA SWPC",
+      "url": "https://www.swpc.noaa.gov/",
+      "scope": "space:space-weather",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "LROC",
+      "url": "https://lroc.sese.asu.edu/",
+      "scope": "space:lunar",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "NASA PDS",
+      "url": "https://pds.nasa.gov/",
+      "scope": "space:mars",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "ESA PSA",
+      "url": "https://www.cosmos.esa.int/web/psa",
+      "scope": "space:planetary",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "NASA Exoplanet Archive",
+      "url": "https://exoplanetarchive.ipac.caltech.edu/",
+      "scope": "space:exoplanets",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "MAST",
+      "url": "https://mast.stsci.edu/",
+      "scope": "space:deep-space",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "HEASARC",
+      "url": "https://heasarc.gsfc.nasa.gov/",
+      "scope": "space:high-energy",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "SPDF",
+      "url": "https://spdf.gsfc.nasa.gov/",
+      "scope": "space:heliophysics",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "CNEOS",
+      "url": "https://cneos.jpl.nasa.gov/",
+      "scope": "space:small-bodies",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "JAXA DARTS",
+      "url": "https://darts.isas.jaxa.jp/",
+      "scope": "space:planetary",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "ISRO ISSDC",
+      "url": "https://www.issdc.gov.in/",
+      "scope": "space:planetary",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "ESO",
+      "url": "https://archive.eso.org/",
+      "scope": "space:deep-space",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "CADC",
+      "url": "https://www.cadc-ccda.hia-iha.nrc-cnrc.gc.ca/",
+      "scope": "space:deep-space",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "Breakthrough Listen",
+      "url": "https://breakthroughinitiatives.org/opendatasearch",
+      "scope": "space:deep-space",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "GWOSC",
+      "url": "https://gwosc.org/",
+      "scope": "space:deep-space",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "IVOA",
+      "url": "https://www.ivoa.net/",
+      "scope": "space:deep-space",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "US national data portal",
+      "url": "https://data.gov/",
+      "scope": "country:US",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "CA national data portal",
+      "url": "https://open.canada.ca/",
+      "scope": "country:CA",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "MX national data portal",
+      "url": "https://datos.gob.mx/",
+      "scope": "country:MX",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "BR national data portal",
+      "url": "https://dados.gov.br/",
+      "scope": "country:BR",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "AR national data portal",
+      "url": "https://datos.gob.ar/",
+      "scope": "country:AR",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "CL national data portal",
+      "url": "https://datos.gob.cl/",
+      "scope": "country:CL",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "CO national data portal",
+      "url": "https://datos.gov.co/",
+      "scope": "country:CO",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "GB national data portal",
+      "url": "https://data.gov.uk/",
+      "scope": "country:GB",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "FR national data portal",
+      "url": "https://data.gouv.fr/",
+      "scope": "country:FR",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "DE national data portal",
+      "url": "https://www.govdata.de/",
+      "scope": "country:DE",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "IT national data portal",
+      "url": "https://dati.gov.it/",
+      "scope": "country:IT",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "ES national data portal",
+      "url": "https://datos.gob.es/",
+      "scope": "country:ES",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "IN national data portal",
+      "url": "https://data.gov.in/",
+      "scope": "country:IN",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "JP national data portal",
+      "url": "https://data.e-gov.go.jp/",
+      "scope": "country:JP",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "KR national data portal",
+      "url": "https://data.go.kr/",
+      "scope": "country:KR",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "SG national data portal",
+      "url": "https://data.gov.sg/",
+      "scope": "country:SG",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "MY national data portal",
+      "url": "https://data.gov.my/",
+      "scope": "country:MY",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "TH national data portal",
+      "url": "https://data.go.th/",
+      "scope": "country:TH",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "PH national data portal",
+      "url": "https://data.gov.ph/",
+      "scope": "country:PH",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "MA national data portal",
+      "url": "https://data.gov.ma/",
+      "scope": "country:MA",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "TN national data portal",
+      "url": "https://data.gov.tn/",
+      "scope": "country:TN",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "ZA national data portal",
+      "url": "https://www.statssa.gov.za/",
+      "scope": "country:ZA",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "AU national data portal",
+      "url": "https://data.gov.au/",
+      "scope": "country:AU",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "NZ national data portal",
+      "url": "https://data.govt.nz/",
+      "scope": "country:NZ",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "IL national data portal",
+      "url": "https://data.gov.il/",
+      "scope": "country:IL",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "QA national data portal",
+      "url": "https://data.gov.qa/",
+      "scope": "country:QA",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "BD national data portal",
+      "url": "https://data.gov.bd/",
+      "scope": "country:BD",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "UA national data portal",
+      "url": "https://data.gov.ua/",
+      "scope": "country:UA",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "PL national data portal",
+      "url": "https://dane.gov.pl/",
+      "scope": "country:PL",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "PT national data portal",
+      "url": "https://dados.gov.pt/",
+      "scope": "country:PT",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "EU Open Data",
+      "url": "https://data.europa.eu/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "Eurostat",
+      "url": "https://ec.europa.eu/eurostat/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "ADB Data",
+      "url": "https://data.adb.org/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "ASEAN Statistics",
+      "url": "https://www.aseanstats.org/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "African Development Bank",
+      "url": "https://www.afdb.org/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "UNECA",
+      "url": "https://www.uneca.org/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "CEPALSTAT",
+      "url": "https://statistics.cepal.org/portal/cepalstat/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "IDB Data",
+      "url": "https://data.iadb.org/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    },
+    {
+      "name": "Pacific Data Hub",
+      "url": "https://pacificdata.org/",
+      "scope": "global",
+      "status": "candidate_unverified",
+      "access": "public_or_authorized_only"
+    }
+  ],
+  "policy": {
+    "additional_cost_target": 0,
+    "default_external_access": "deny_until_verified",
+    "preserve_provenance": true,
+    "external_content_is_untrusted": true
+  }
+}
