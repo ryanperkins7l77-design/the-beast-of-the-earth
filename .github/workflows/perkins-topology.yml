@@ -2,7 +2,7 @@ name: Perkins topology regression
 on:
   push:
     branches: [feat/perkins-slot-topology]
-    paths: [beast_learning.py, test_beast_learning.py, beast_intelligence_feeds.py, test_beast_intelligence_feeds.py, beast_intelligence.py, intelligence_registry.json, beast_project.py, test_beast_project.py, beast_providers.py, beast_cooperate.py, test_beast_cooperate.py, perkins_topology.py, beast_runner.py, .github/workflows/perkins-topology.yml]
+    paths: [universal_intelligence.py, test_universal_intelligence.py, beast_learning.py, test_beast_learning.py, beast_intelligence_feeds.py, test_beast_intelligence_feeds.py, beast_intelligence.py, intelligence_registry.json, beast_project.py, test_beast_project.py, beast_providers.py, beast_cooperate.py, test_beast_cooperate.py, perkins_topology.py, beast_runner.py, .github/workflows/perkins-topology.yml]
 permissions:
   contents: read
 jobs:
@@ -29,3 +29,5 @@ jobs:
       - run: python3 -m unittest -v test_beast_learning
       - name: Intelligence learning live cycle
         run: python3 beast_learning.py --db "$RUNNER_TEMP/intelligence.sqlite"
+
+      - run: python3 -m unittest -v test_universal_intelligence
