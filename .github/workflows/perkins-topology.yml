@@ -2,7 +2,7 @@ name: Perkins topology regression
 on:
   push:
     branches: [feat/perkins-slot-topology]
-    paths: [beast_project.py, test_beast_project.py, beast_providers.py, beast_cooperate.py, test_beast_cooperate.py, perkins_topology.py, beast_runner.py, .github/workflows/perkins-topology.yml]
+    paths: [beast_intelligence.py, intelligence_registry.json, beast_project.py, test_beast_project.py, beast_providers.py, beast_cooperate.py, test_beast_cooperate.py, perkins_topology.py, beast_runner.py, .github/workflows/perkins-topology.yml]
 permissions:
   contents: read
 jobs:
@@ -19,3 +19,5 @@ jobs:
 
       - run: python3 -m unittest -v test_beast_cooperate
       - run: python3 -m unittest -v test_beast_project
+
+      - run: python3 beast_intelligence.py --self-test
