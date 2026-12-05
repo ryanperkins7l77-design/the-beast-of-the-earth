@@ -1,0 +1,5 @@
+# Comparative benchmark results — 2026-12-05
+
+Local actual runner benchmark: COMPLETE / PASS. Run https://github.com/ryanperkins7l77-design/the-beast-of-the-earth/actions/runs/47545037603 . 100 arithmetic tasks, 30 paired trials, 6,000 total task executions, all results valid. Median previous five-worker path 1.4381425 ms; optimized local path 0.0870515 ms; speedup 16.520594x. No external inference.
+
+Live zero-price OpenRouter smoke benchmark: COMPLETE / functionality PASS. Run https://github.com/ryanperkins7l77-design/the-beast-of-the-earth/actions/runs/47544986400 . Nine requests, all valid. Median serial 1.098105482 s; previous 1.478005632 s; accelerated 0.851540831 s. Observed previous/accelerated ratio 1.735684x; serial/accelerated 1.289551x. One task per sample, three samples per mode; network variance and identical five-worker external execution paths prevent attributing this ratio to acceleration. Full 100-task live comparative certification remains NOT ESTABLISHED. No claims of general 5x AI speedup. Approved production and standalone revisions unchanged.
