@@ -109,15 +109,22 @@ def execute_pool(prompt, count=5, selected=None):
             "successful_models": sum(r["ok"] for r in results)}
 
 def execute_fast(prompt):
-    """One zero-price request; no retries or paid/privacy-policy fallback."""
+    """Adaptive zero-price routing with at most one availability fallback."""
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
         raise ValueError("Invalid prompt")
     models = catalog_cache.get(os.getenv("OPENROUTER_API_KEY", ""),
                                lambda: free_models(request("models").get("data", [])))
     if not models:
         raise ValueError("No eligible free models")
-    report = schedule([Task("fast", lambda _: infer("openrouter/free", prompt, models))], max_workers=1)
-    result = report.values.get("fast", {"ok":False,"error":"Free router unavailable"})
-    if not result.get("ok"):
-        raise ValueError(result.get("error","Free router unavailable"))
-    return result
+    # Select by observed latency and reliability; retain the zero-price guard.
+    chosen = router.choose(models, min(2, len(models)))
+    for model in chosen:
+        started = time.monotonic()
+        result = infer(model, prompt)
+        router.observe(model, time.monotonic()-started, result.get("ok", False))
+        if result.get("ok"):
+            return result
+        # Never retry account quota, authentication, or ambiguous failures.
+        if result.get("error") not in ("OpenRouter HTTP 404", "OpenRouter HTTP 503"):
+            break
+    raise ValueError(result.get("error", "Free router unavailable"))
