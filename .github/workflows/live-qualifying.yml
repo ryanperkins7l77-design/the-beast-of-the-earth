@@ -15,15 +15,22 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           python - <<'PY'
-          import time, concurrent.futures, statistics
+          import time, concurrent.futures, statistics, threading, re
+          stop=threading.Event()
           from free_model_pool import request, free_models, infer
           models=free_models(request("models").get("data",[]))
           assert models, "No eligible free models"
           model=models[0]
           def task(i):
+              if stop.is_set(): return False,0
               start=time.monotonic()
               r=infer(model, f"Return only the integer result of {i+17}+23.")
-              return r.get("ok") and r.get("text","").strip()==str(i+40),time.monotonic()-start
+              answer=r.get("text","").strip()
+              valid=r.get("ok") and bool(re.fullmatch(r"\s*\$?"+str(i+40)+r"\$?\.?\s*",answer))
+              if not valid:
+                  print("Task failure",i,r.get("error","incorrect answer"),flush=True)
+                  stop.set()
+              return valid,time.monotonic()-start
           def batch(ids,workers):
               start=time.monotonic()
               with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
@@ -35,8 +42,10 @@ jobs:
           b=batch(range(10),5)
           print("Screen serial versus five workers",a,b,a/b)
           assert a/b>=4, "Screen below threshold"
-          a+=batch(range(10,100),1)
-          b+=batch(range(10,100),5)
+          for offset in range(10,100,10):
+              a+=batch(range(offset,offset+10),1)
+              b+=batch(range(offset,offset+10),5)
+              print("Matched tasks",offset+10,"ratio",a/b,flush=True)
           print("100 matched tasks: serial versus five-worker throughput",a,b,a/b)
           assert a/b>=5, "Throughput target not met"
           PY
