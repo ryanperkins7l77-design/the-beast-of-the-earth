@@ -1,0 +1,27 @@
+name: Standalone Accelerator acceptance
+on:
+  push:
+    branches: ['saved/5x-accelerator-standalone-20261205']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 build_standalone.py
+      - run: python3 -m unittest -v test_auto_routing
+      - name: Verify packaged 100-task workload
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, sys
+          tasks=[{"id":str(i),"kind":"sum","values":[i,2]} for i in range(100)]
+          results=json.loads(subprocess.check_output([sys.executable,"dist/beast-5x.pyz","--tasks",json.dumps(tasks)]))
+          assert len(results)==100
+          assert all(r["ok"] and r["id"]==str(i) and r["result"]==i+2 for i,r in enumerate(results))
+          print("100 packaged tasks passed")
+          PY
