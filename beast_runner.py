@@ -68,12 +68,40 @@ def gemini(task):
         raise ValueError("Gemini returned no text")
     return {"model":model,"text":answer}
 
+def auto_route(prompt):
+    """One successful answer, at most two distinct eligible free routes."""
+    from direct_providers import status
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
+        raise ValueError("Invalid prompt")
+    eligible = [p for p, state in status().items() if state == "configured_unverified_live"]
+    if os.getenv("OPENROUTER_API_KEY"):
+        eligible.append("free_fast")
+    if os.getenv("GEMINI_API_KEY") and os.getenv("BEAST_GEMINI_ENABLED") == "1":
+        eligible.append("gemini")
+    if not eligible:
+        raise ValueError("No eligible free providers configured")
+    for provider in auto_router.choose(eligible, min(2, len(eligible))):
+        start = time.monotonic()
+        result = execute({"kind": provider if provider in ("gemini", "free_fast") else "direct_ai",
+                          "provider": provider, "prompt": prompt})
+        data = result.get("result")
+        ok = result.get("ok") and isinstance(data, dict) and bool(data.get("text"))
+        auto_router.observe(provider, time.monotonic()-start, bool(ok))
+        if ok:
+            return {**data, "route": provider}
+    raise ValueError("Eligible free routes unavailable")
+
+from adaptive_data_flow import AdaptiveRouter
+auto_router = AdaptiveRouter()
+
 def execute(task):
     start = time.monotonic()
     try:
         kind = task["kind"]
         if kind == "health":
             result = {"healthy": True}
+        elif kind == "auto":
+            result = auto_route(task.get("prompt"))
         elif kind == "gemini":
             result = gemini(task)
         elif kind == "provider_status":
@@ -104,6 +132,8 @@ def execute(task):
 def run(tasks):
     if not isinstance(tasks, list) or len(tasks) > 100:
         raise ValueError("Expected up to 100 tasks")
+    if all(type(t) is dict and t.get("kind") in ("health", "sum") for t in tasks):
+        return [execute(t) for t in tasks]
     with ThreadPoolExecutor(max_workers=5) as pool:
         return list(pool.map(execute, tasks))
 
