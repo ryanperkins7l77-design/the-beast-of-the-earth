@@ -10,6 +10,10 @@ from urllib.error import URLError, HTTPError
 from private_messages import PAGE
 
 ACTIONS = {"create", "accept", "decline", "read", "send", "revoke"}
+
+def protected_environment():
+    return os.getenv("VERCEL_ENV") == "preview" or (os.getenv("VERCEL_ENV") == "production" and os.getenv("BEAST_PROTECTED_PRODUCTION_ENABLED") == "1")
+
 def credentials():
     url = os.getenv("BEAST_MESSAGES_SUPABASE_URL", "").rstrip("/")
     key = os.getenv("BEAST_MESSAGES_BRIDGE_KEY", "")
@@ -52,8 +56,8 @@ class handler(BaseHTTPRequestHandler):
         self.reply(status, "application/json", json.dumps(data))
 
     def do_GET(self):
-        if os.getenv("VERCEL_ENV") != "preview":
-            return self.result(403, {"error":"Use the protected Beast preview"})
+        if not protected_environment():
+            return self.result(403, {"error":"Protected messaging access is not enabled"})
         if self.path.split("?", 1)[-1] == "health=1":
             conf = credentials()
             if not conf:
@@ -77,7 +81,7 @@ class handler(BaseHTTPRequestHandler):
         self.reply(200, "text/html; charset=utf-8", PAGE)
 
     def do_POST(self):
-        if os.getenv("VERCEL_ENV") != "preview" or self.headers.get("Origin") != "https://" + self.headers.get("Host", ""):
+        if not protected_environment() or self.headers.get("Origin") != "https://" + self.headers.get("Host", ""):
             return self.result(403, {"error":"Access denied"})
         conf = credentials()
         if not conf:
