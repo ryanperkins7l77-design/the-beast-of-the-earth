@@ -2,7 +2,7 @@ import os,tempfile,unittest
 from beast_intelligence_feeds import collect,FEEDS
 class FeedTests(unittest.TestCase):
     def test_cache_and_validation(self):
-        fixtures={"worldbank":[{},[{"id":"US"}]],"wikidata":{"entities":{"Q42":{}}},"noaa-space-weather":[["time","kp"],["example",1]],"nasa-exoplanets":[{"pl_name":"Example"}],"openalex":{"results":[{"id":"example"}]},"space-biology":{"study":{}},"asteroid-orbits":{"object":{"name":"Eros"},"orbit":{"id":"1"},"signature":{"version":"1"}},"heliophysics-catalog":{"catalog":[{"id":"example"}]},"solar-imagery":{"SDO":{}},"lunar-catalog":{"collection":{"items":[{}]}},"mars-catalog":{"collection":{"items":[{}]}},"deep-space-catalog":{"collection":{"items":[{}]}}}
+        fixtures={"worldbank":[{},[{"id":"US"}]],"wikidata":{"entities":{"Q42":{}}},"noaa-space-weather":[["time","kp"],["example",1]],"nasa-exoplanets":[{"pl_name":"Example"}],"openalex":{"results":[{"id":"example"}]},"space-biology":{"study":{}},"asteroid-orbits":{"object":{"name":"Eros"},"orbit":{"id":"1"},"signature":{"version":"1"}},"heliophysics-catalog":{"catalog":[{"id":"example"}]},"solar-imagery":{"SDO":{}},"lunar-catalog":{"collection":{"items":[{}]}},"mars-catalog":{"collection":{"items":[{}]}},"deep-space-catalog":{"collection":{"items":[{}]}},"jwst-mast":{"data":[{"obs_id":"example","obs_collection":"JWST","dataRights":"PUBLIC"}]}}
         lookup={v[0]:fixtures[k] for k,v in FEEDS.items()}
         with tempfile.TemporaryDirectory() as d:
             db=os.path.join(d,"cache.db")
