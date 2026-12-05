@@ -14,7 +14,7 @@ FEEDS = {
     "worldbank": ("https://api.worldbank.org/v2/country/all?format=json&per_page=5",3600),
     "wikidata": ("https://www.wikidata.org/wiki/Special:EntityData/Q42.json",86400),
     "noaa-space-weather": ("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json",900),
-    "nasa-exoplanets": ("https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select%20top%205%20pl_name%20from%20pscomppars&format=json",86400),
+    "nasa-exoplanets": ("https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select%20top%201%20pl_name%20from%20ps%20where%20default_flag%3D1%20and%20pl_name%3D%27Kepler-22%20b%27&format=json",86400),
     "openalex": ("https://api.openalex.org/works?per_page=1",86400),
 }
 MAX_BYTES=2_000_000
@@ -37,7 +37,7 @@ def validate(name,data):
     if name=="wikidata":
         return isinstance(data,dict) and "Q42" in data.get("entities",{})
     if name=="noaa-space-weather":
-        return isinstance(data,list) and len(data)>1 and isinstance(data[0],list)
+        return isinstance(data,list) and bool(data) and (all(isinstance(row,dict) and isinstance(row.get("time_tag"),str) and type(row.get("Kp",row.get("kp_index"))) in (int,float) and 0<=row.get("Kp",row.get("kp_index"))<=9 for row in data) or (len(data)>1 and isinstance(data[0],list) and all(isinstance(row,list) and len(row)>=2 for row in data[1:])))
     if name=="nasa-exoplanets":
         return isinstance(data,list) and bool(data) and all(isinstance(x,dict) and "pl_name" in x for x in data)
     if name=="openalex":
