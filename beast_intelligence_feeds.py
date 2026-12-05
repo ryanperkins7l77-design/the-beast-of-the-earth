@@ -27,6 +27,11 @@ FEEDS.update({
     "deep-space-catalog": ("https://images-api.nasa.gov/search?q=james%20webb&media_type=image&page_size=3",86400),
 })
 FEEDS["jwst-mast"] = ("https://mast.stsci.edu/api/v0/invoke?request=%7B%22service%22%3A%22Mast.Caom.Filtered%22%2C%22params%22%3A%7B%22columns%22%3A%22obs_id%2Cobs_collection%2CdataRights%2Ctarget_name%2Cinstrument_name%22%2C%22filters%22%3A%5B%7B%22paramName%22%3A%22obs_collection%22%2C%22values%22%3A%5B%22JWST%22%5D%7D%2C%7B%22paramName%22%3A%22dataRights%22%2C%22values%22%3A%5B%22PUBLIC%22%5D%7D%2C%7B%22paramName%22%3A%22proposal_id%22%2C%22values%22%3A%5B%221073%22%5D%7D%5D%7D%2C%22format%22%3A%22json%22%2C%22pagesize%22%3A3%2C%22page%22%3A1%7D",86400)
+FEEDS.update({
+    "civil-orbit-stations": ("https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json",14400),
+    "earth-observation-nasa": ("https://cmr.earthdata.nasa.gov/search/granules.json?short_name=MOD09GA&version=061&page_size=3&sort_key=-start_date",86400),
+    "earth-observation-copernicus": ("https://catalogue.dataspace.copernicus.eu/odata/v1/Products?%24filter=Collection%2FName%20eq%20%27SENTINEL-2%27&%24top=3",86400),
+})
 MAX_BYTES=2_000_000
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -42,6 +47,12 @@ def request_json(url):
     return json.loads(raw)
 
 def validate(name,data):
+    if name=="civil-orbit-stations":
+        return isinstance(data,list) and bool(data) and any(str(x.get("NORAD_CAT_ID"))=="25544" and all(k in x for k in ("EPOCH","MEAN_MOTION","INCLINATION","ECCENTRICITY","RA_OF_ASC_NODE","ARG_OF_PERICENTER","MEAN_ANOMALY","BSTAR","MEAN_MOTION_DOT","MEAN_MOTION_DDOT")) for x in data if isinstance(x,dict))
+    if name=="earth-observation-nasa":
+        return isinstance(data,dict) and bool(data.get("feed",{}).get("entry"))
+    if name=="earth-observation-copernicus":
+        return isinstance(data,dict) and bool(data.get("value")) and all(x.get("Id") and x.get("Name") for x in data["value"])
     if name=="jwst-mast":
         return isinstance(data,dict) and isinstance(data.get("data"),list) and bool(data["data"]) and all(str(row.get("obs_collection","")).upper()=="JWST" and str(row.get("dataRights","")).upper()=="PUBLIC" and bool(row.get("obs_id")) for row in data["data"])
     if name=="space-biology":
