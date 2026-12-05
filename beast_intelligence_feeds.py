@@ -32,6 +32,10 @@ FEEDS.update({
     "earth-observation-nasa": ("https://cmr.earthdata.nasa.gov/search/granules.json?short_name=MOD09GA&version=061&page_size=3&sort_key=-start_date",86400),
     "earth-observation-copernicus": ("https://catalogue.dataspace.copernicus.eu/odata/v1/Products?%24filter=Collection%2FName%20eq%20%27SENTINEL-2%27&%24top=3",86400),
 })
+FEEDS.update({
+    "live-solar-wind": ("https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json",300),
+    "live-goes-xray": ("https://services.swpc.noaa.gov/json/goes/primary/xrays-1-day.json",300),
+})
 MAX_BYTES=2_000_000
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -47,6 +51,28 @@ def request_json(url):
     return json.loads(raw)
 
 def validate(name,data):
+    if name in ("live-solar-wind","live-goes-xray"):
+        from datetime import datetime, timezone
+        if not isinstance(data,list) or not data:
+            return False
+        field="proton_speed" if name=="live-solar-wind" else "flux"
+        for row in reversed(data):
+            if not isinstance(row,dict):
+                continue
+            value=row.get(field,row.get("speed") if name=="live-solar-wind" else None)
+            stamp=row.get("time_tag")
+            if type(value) not in (int,float) or value<0 or not isinstance(stamp,str):
+                continue
+            try:
+                dt=datetime.fromisoformat(stamp.replace("Z","+00:00"))
+                if dt.tzinfo is None:
+                    dt=dt.replace(tzinfo=timezone.utc)
+                age=time.time()-dt.timestamp()
+                if -300<=age<=3600:
+                    return True
+            except ValueError:
+                continue
+        return False
     if name=="civil-orbit-stations":
         return isinstance(data,list) and bool(data) and any(str(x.get("NORAD_CAT_ID"))=="25544" and all(k in x for k in ("EPOCH","MEAN_MOTION","INCLINATION","ECCENTRICITY","RA_OF_ASC_NODE","ARG_OF_PERICENTER","MEAN_ANOMALY","BSTAR","MEAN_MOTION_DOT","MEAN_MOTION_DDOT")) for x in data if isinstance(x,dict))
     if name=="earth-observation-nasa":
