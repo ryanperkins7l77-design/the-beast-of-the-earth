@@ -27,7 +27,7 @@ class PWATests(unittest.TestCase):
         for marker in ('rel="manifest"', 'beforeinstallprompt', 'serviceWorker.register', 'id="clear"', 'id="voice"'):
             self.assertIn(marker,PAGE)
     def test_attachment_wiring(self):
-        for marker in ('id="attach"', 'id="file"', 'id="removeAttachment"', 'picker.onchange', 'TextDecoder', 'handoffText(content)', 'content.length>16000', 'prompt.length>20000', 'JSON.stringify({prompt,mode})', 'clearAttachment();q.value'):
+        for marker in ('id="attach"', 'id="file"', 'id="removeAttachment"', 'picker.onchange', 'TextDecoder', 'handoffText(content)', 'content.length>16000', 'prompt.length>20000', 'JSON.stringify(request)', 'sendRequest({prompt,mode})', 'clearAttachment();q.value'):
             self.assertIn(marker, PAGE)
         self.assertEqual(PAGE.count("confirm("), 1)
         self.assertIn("confirm('Unpair this device?", PAGE)
