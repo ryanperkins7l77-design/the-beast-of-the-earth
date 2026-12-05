@@ -9,3 +9,6 @@ Owner approval removes the owner-release hold for this unified edition; it does 
 
 ## Owner classification update
 Owner requests placement on the finished projects list. Classification: owner-approved / development milestone finished; commercial deployment and outstanding integration acceptance remain pending. Previous version: Beast of the Earth with 5× Accelerator (production-compatible release). Current version: Unified Integration Edition. This record does not modify a separate master project inventory or attest to production readiness.
+
+## Official name update
+Owner-approved official product name: Unified Edition of The Beast. Supersedes The Beast of the Earth — Unified Integration Edition. Technical acceptance and deployment status unchanged.
