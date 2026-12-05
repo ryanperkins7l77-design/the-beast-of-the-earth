@@ -110,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(n))
             prompt = payload["prompt"]
             mode = payload.get("mode", "gemini")
-            if mode not in ("gemini", "free_pool"):
+            if mode not in ("gemini", "free_pool", "free_fast"):
                 raise ValueError("Invalid mode")
             result = execute({"kind":mode,"prompt":prompt})
         except (ValueError, KeyError, TypeError):
