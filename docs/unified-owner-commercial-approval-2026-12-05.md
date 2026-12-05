@@ -12,3 +12,6 @@ Owner requests placement on the finished projects list. Classification: owner-ap
 
 ## Official name update
 Owner-approved official product name: Unified Edition of The Beast. Supersedes The Beast of the Earth — Unified Integration Edition. Technical acceptance and deployment status unchanged.
+
+## Final naming update
+Official owner-approved name: Unified Edition of the Beast 5X. This supersedes Unified Edition of The Beast. Integrated accelerator lineage retained; no new live performance certification or deployment implied.
