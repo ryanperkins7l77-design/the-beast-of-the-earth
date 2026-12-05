@@ -18,17 +18,11 @@ class handler(BaseHTTPRequestHandler):
         self.reply(status, "application/json", json.dumps({"ok": False, "error": message}))
 
     def do_GET(self):
-        if os.getenv("VERCEL_ENV") == "production":
-            self.send_response(307)
-            self.send_header("Location", "https://the-beast-of-the-earth-g6koa2tjn-ryanperkins7l77-8810.vercel.app/")
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            return
         self.reply(200, "text/html; charset=utf-8", PAGE)
 
     def do_POST(self):
-        if os.getenv("VERCEL_ENV") != "preview":
-            return self.error(403, "Use the protected preview")
+        if os.getenv("VERCEL_ENV") != "preview" and not (os.getenv("VERCEL_ENV") == "production" and os.getenv("BEAST_PROTECTED_PRODUCTION_ENABLED") == "1"):
+            return self.error(403, "Protected AI access is not enabled")
         if self.headers.get("Origin") != "https://" + self.headers.get("Host", ""):
             return self.error(403, "Open the chat page and try again")
         try:
@@ -47,6 +41,6 @@ class handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError, KeyError):
             return self.error(400, "Enter a question of up to 20,000 characters")
         if mode == "gemini" and not os.getenv("GEMINI_API_KEY"):
-            return self.error(503, "The Gemini key is missing from the Vercel preview")
+            return self.error(503, "The Gemini key is missing from this deployment")
         result = execute({"kind": mode, "prompt": prompt})
         self.reply(200 if result["ok"] else 502, "application/json", json.dumps(result))
