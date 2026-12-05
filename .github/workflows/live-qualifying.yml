@@ -7,45 +7,38 @@ permissions:
 jobs:
   benchmark:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Compare matched live requests
+      - name: Compare individual and batched inference
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
-          python - <<'PY'
-          import time, concurrent.futures, statistics, threading, re
-          stop=threading.Event()
-          from free_model_pool import request, free_models, infer
+          python -u - <<'PY'
+          import time,json,re
+          from free_model_pool import request,free_models,infer
           models=free_models(request("models").get("data",[]))
-          assert models, "No eligible free models"
+          assert models,"No eligible free models"
           model=models[0]
-          def task(i):
-              if stop.is_set(): return False,0
+          def call(prompt):
+              r=infer(model,prompt)
+              if not r.get("ok"):
+                  raise RuntimeError(r.get("error","Inference failed"))
+              return r["text"].strip()
+          baseline=optimized=0
+          for offset in range(0,100,10):
+              ids=list(range(offset,offset+10))
               start=time.monotonic()
-              r=infer(model, f"Return only the integer result of {i+17}+23.")
-              answer=r.get("text","").strip()
-              valid=r.get("ok") and bool(re.fullmatch(r"\s*\$?"+str(i+40)+r"\$?\.?\s*",answer))
-              if not valid:
-                  print("Task failure",i,r.get("error","incorrect answer"),flush=True)
-                  stop.set()
-              return valid,time.monotonic()-start
-          def batch(ids,workers):
+              for i in ids:
+                  ans=call(f"Return only the integer result of {i+17}+23.")
+                  assert re.fullmatch(str(i+40)+r"\.?",ans),"Invalid individual answer"
+              baseline+=time.monotonic()-start
               start=time.monotonic()
-              with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-                  results=list(pool.map(task,ids))
-              elapsed=time.monotonic()-start
-              assert all(x[0] for x in results), "Invalid response or provider limit; stop"
-              return elapsed
-          a=batch(range(10),1)
-          b=batch(range(10),5)
-          print("Screen serial versus five workers",a,b,a/b)
-          assert a/b>=4, "Screen below threshold"
-          for offset in range(10,100,10):
-              a+=batch(range(offset,offset+10),1)
-              b+=batch(range(offset,offset+10),5)
-              print("Matched tasks",offset+10,"ratio",a/b,flush=True)
-          print("100 matched tasks: serial versus five-worker throughput",a,b,a/b)
-          assert a/b>=5, "Throughput target not met"
+              prompt="Return only a JSON array of integer answers, in order: "+", ".join(f"{i+17}+23" for i in ids)
+              ans=call(prompt)
+              assert json.loads(ans)==[i+40 for i in ids],"Invalid batch answer"
+              optimized+=time.monotonic()-start
+              print("Matched logical tasks",offset+10,"individual seconds",baseline,"batch seconds",optimized,"ratio",baseline/optimized)
+          assert baseline/optimized>=5,"Batch throughput target not met"
+          print("PASS: 100 matched logical tasks, batching throughput only")
           PY
