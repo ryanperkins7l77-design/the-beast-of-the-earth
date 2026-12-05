@@ -33,6 +33,22 @@ def invoke(name, endpoint, model, key, task):
     except Exception:
         return {"ok":False,"error":"Provider response or network failure"}
 
+def anthropic(task, model, key):
+    request = urllib.request.Request("https://api.anthropic.com/v1/messages",
+        data=json.dumps({"model":model,"max_tokens":512,"messages":[{"role":"user","content":task["prompt"]}]}).encode(),
+        headers={"x-api-key":key,"anthropic-version":"2023-06-01","Content-Type":"application/json"})
+    try:
+        with urllib.request.urlopen(request,timeout=45) as response:
+            data=json.load(response)
+        answer="".join(p.get("text","") for p in data.get("content",[]) if p.get("type")=="text")
+        if not answer.strip():
+            raise ValueError("Empty answer")
+        return {"ok":True,"result":{"provider":"anthropic","model":model,"text":answer}}
+    except urllib.error.HTTPError as exc:
+        return {"ok":False,"error":"Provider HTTP "+str(exc.code)}
+    except Exception:
+        return {"ok":False,"error":"Provider response or network failure"}
+
 def extra_routes():
     routes={}
     for name, endpoint in CATALOG.items():
@@ -45,6 +61,10 @@ def extra_routes():
         if os.getenv("BEAST_"+prefix+"_ENABLED")!="1" or os.getenv(prefix+"_FREE_ONLY_VERIFIED")!="1":
             continue
         routes[name]=partial(invoke,name,endpoint,model,key)
+    key=os.getenv("ANTHROPIC_API_KEY","").strip()
+    model=os.getenv("ANTHROPIC_MODEL","").strip()
+    if key and re.fullmatch(r"[a-zA-Z0-9._:/-]+",model) and os.getenv("BEAST_ANTHROPIC_ENABLED")=="1" and os.getenv("ANTHROPIC_FREE_ONLY_VERIFIED")=="1":
+        routes["anthropic"]=partial(anthropic,model=model,key=key)
     return routes
 
 def ranked_routes(task, names, metrics=None):
