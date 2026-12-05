@@ -1,12 +1,18 @@
 import unittest
 from unittest.mock import patch
 from free_model_pool import free_models, execute_pool
+from adaptive_data_flow import CatalogCache, AdaptiveRouter
 
 def model(name, prompt="0", completion="0"):
     return {"id": name, "pricing":{"prompt":prompt,"completion":completion},
             "architecture":{"input_modalities":["text"],"output_modalities":["text"]}}
 
 class PoolTests(unittest.TestCase):
+    def setUp(self):
+        for name, value in [('catalog_cache', CatalogCache()), ('router', AdaptiveRouter())]:
+            patcher = patch('free_model_pool.' + name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
     def test_only_free_text(self):
         self.assertEqual(free_models([model("a/x:free"),model("b/y"),model("c/z:free","1"),model("d/w:free","0","NaN")]),["a/x:free"])
     @patch("free_model_pool.request")
