@@ -1,0 +1,25 @@
+name: Zero-price live benchmark smoke
+on:
+  push:
+    branches: [verification/live-5x-comparison-20261205]
+    paths: [.github/workflows/live-5x-smoke.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Zero-price smoke (nine requests maximum)
+        run: |
+          test -n "$OPENROUTER_API_KEY" || { echo "Missing free-provider credential"; exit 1; }
+          python benchmark_live_5x.py --confirm-free-quota --tasks 1 --repeats 3 --kind free_fast > result.json || true
+          cat result.json
+          python -c 'import json; d=json.load(open("result.json")); assert d["status"]=="NOT_ESTABLISHED" and all(len(v)==3 and all(x["valid"] for x in v) for v in d["samples"].values())'
