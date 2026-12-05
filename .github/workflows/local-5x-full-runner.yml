@@ -1,0 +1,44 @@
+name: Full local runner comparison
+on:
+  push:
+    branches: [verification/live-5x-comparison-20261205]
+    paths: [.github/workflows/local-5x-full-runner.yml]
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compare actual runner, 100 tasks, 30 paired trials
+        run: |
+          python - <<'PY'
+          import beast_runner as r
+          import time, statistics, json
+          from concurrent.futures import ThreadPoolExecutor
+          tasks=[{"id":i,"kind":"sum","values":[i,1]} for i in range(100)]
+          def baseline():
+              with ThreadPoolExecutor(max_workers=5) as pool:
+                  return list(pool.map(r.execute,tasks))
+          def optimized():
+              return r.run(tasks)
+          def measure(fn):
+              start=time.perf_counter()
+              results=fn()
+              elapsed=time.perf_counter()-start
+              assert len(results)==100 and all(x["ok"] and x["id"]==i and x["result"]==i+1 for i,x in enumerate(results))
+              return elapsed
+          b=[]; a=[]
+          for i in range(30):
+              if i%2:
+                  a.append(measure(optimized)); b.append(measure(baseline))
+              else:
+                  b.append(measure(baseline)); a.append(measure(optimized))
+          ratio=statistics.median(b)/statistics.median(a)
+          print(json.dumps({"scope":"actual local runner only; no external AI calls","tasks":100,"paired_trials":30,"baseline_ms":statistics.median(b)*1000,"optimized_ms":statistics.median(a)*1000,"speedup":ratio,"all_results_valid":True,"status":"PASS" if ratio>=5 else "FAIL"},indent=2))
+          assert ratio>=5
+          PY
