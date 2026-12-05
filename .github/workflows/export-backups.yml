@@ -1,0 +1,38 @@
+name: Export Beast backup archives
+on:
+  push:
+    branches: ['backup/export-20261205']
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Archive exact snapshots
+        run: |
+          set -eu
+          mkdir -p backup-export
+          for rev in f486e774ce61f00d6e4ddba8a2a4e1a30f849117 892230f57964be55abac355fc6b2b30c6e8da705; do
+            if git ls-tree -r --name-only "$rev" | grep -Ei '(^|/)(\.env($|\.(local|production|development|preview)$)|id_rsa|id_ed25519|[^/]+\.(pem|p12|pfx|key))$'; then
+              echo "Potential credential file detected; export stopped."
+              exit 1
+            fi
+          done
+          git archive --format=zip --prefix=standalone/ -o backup-export/standalone-source.zip f486e774ce61f00d6e4ddba8a2a4e1a30f849117
+          git archive --format=zip --prefix=integrated/ -o backup-export/integrated-source.zip 892230f57964be55abac355fc6b2b30c6e8da705
+          cd backup-export
+          unzip -tq standalone-source.zip
+          unzip -tq integrated-source.zip
+          sha256sum *.zip > SHA256SUMS.txt
+          printf 'Standalone: f486e774ce61f00d6e4ddba8a2a4e1a30f849117\nIntegrated: 892230f57964be55abac355fc6b2b30c6e8da705\nOfficial release: HOLD\nSource snapshots only; external secrets and hosted data excluded.\n' > RESTORE.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Beast-5x-dual-backup-20261205
+          path: backup-export/
+          if-no-files-found: error
+          retention-days: 30
