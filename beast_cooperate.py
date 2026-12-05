@@ -5,6 +5,7 @@ import os, sqlite3, json, hashlib
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from beast_runner import execute
+from beast_providers import extra_routes, ranked_routes
 
 def configured_routes():
     routes = {}
@@ -12,9 +13,10 @@ def configured_routes():
         routes["gemini"] = lambda task: execute(dict(task, kind="gemini"))
     if os.getenv("OPENROUTER_API_KEY") and os.getenv("BEAST_OPENROUTER_ENABLED") == "1":
         routes["openrouter"] = lambda task: execute(dict(task, kind="openrouter"))
+    routes.update(extra_routes())
     return routes
 
-def cooperate(tasks, routes=None):
+def cooperate(tasks, routes=None, metrics=None):
     """Run independent tasks across every available authorized route in parallel.
     Missing adapters are never represented as live providers.
     """
@@ -31,6 +33,11 @@ def cooperate(tasks, routes=None):
             raise ValueError("Invalid prompt")
         ids.add(task["id"])
     names = sorted(routes)
+    batches = {name: [] for name in names}
+    for task in tasks:
+        order = ranked_routes(task, names, metrics)
+        chosen = min(order, key=lambda name: (len(batches[name]), order.index(name)))
+        batches[chosen].append(task)
     def run_lane(name, batch):
         results = []
         for task in batch:
@@ -42,7 +49,7 @@ def cooperate(tasks, routes=None):
         return results
     # One active request per route, bounded globally; no automatic replay of uncertain calls.
     with ThreadPoolExecutor(max_workers=min(5, len(names))) as pool:
-        futures = [pool.submit(run_lane, name, tasks[i::len(names)]) for i, name in enumerate(names) if tasks[i::len(names)]]
+        futures = [pool.submit(run_lane, name, batches[name]) for name in names if batches[name]]
         return [r for f in futures for r in f.result()]
 
 class SharedText:
