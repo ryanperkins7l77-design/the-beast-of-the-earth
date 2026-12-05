@@ -1,0 +1,15 @@
+name: Slot dispatcher benchmark
+on:
+  push:
+    branches: [feat/perkins-slot-topology]
+    paths: [.github/workflows/slot-benchmark.yml, benchmark_slot_dispatch.py]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: python3 benchmark_slot_dispatch.py
