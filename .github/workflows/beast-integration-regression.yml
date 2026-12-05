@@ -1,7 +1,7 @@
 name: Beast integration regression gate
 on:
   push:
-    branches: ['fix/5x-reconciliation-20261205', 'fix/5x-auto-routing-20261205']
+    branches: ['fix/5x-reconciliation-20261205', 'fix/5x-auto-routing-20261205', 'upgrade/unified-beast-20261205']
   pull_request:
     branches: [main, 'accelerator/production-compatible-release']
   workflow_dispatch:
@@ -17,6 +17,10 @@ jobs:
           persist-credentials: false
       - name: Check Python syntax
         run: python3 -m compileall -q beast_runner.py free_model_pool.py direct_providers.py connection_guard.py live_chat.py pwa_assets.py api
+      - name: Check browser JavaScript syntax
+        run: |
+          python3 -c 'from live_chat import PAGE; from pathlib import Path; Path("/tmp/beast-ui.js").write_text(PAGE.split("<script>",1)[1].split("</script>",1)[0])'
+          node --check /tmp/beast-ui.js
       - name: Run isolated regression tests
         run: python3 -m unittest discover -v -p 'test_*.py'
       - name: Verify runner
