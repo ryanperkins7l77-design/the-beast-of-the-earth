@@ -1,7 +1,9 @@
 name: Beast integration regression gate
 on:
+  push:
+    branches: ['fix/5x-reconciliation-20261205']
   pull_request:
-    branches: [main]
+    branches: [main, 'accelerator/production-compatible-release']
   workflow_dispatch:
 permissions:
   contents: read
