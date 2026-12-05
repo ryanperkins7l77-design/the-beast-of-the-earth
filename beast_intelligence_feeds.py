@@ -17,6 +17,15 @@ FEEDS = {
     "nasa-exoplanets": ("https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select%20top%201%20pl_name%20from%20ps%20where%20default_flag%3D1%20and%20pl_name%3D%27Kepler-22%20b%27&format=json",86400),
     "openalex": ("https://api.openalex.org/works?per_page=1",86400),
 }
+FEEDS.update({
+    "space-biology": ("https://osdr.nasa.gov/osdr/data/osd/meta/48",86400),
+    "asteroid-orbits": ("https://ssd-api.jpl.nasa.gov/sbdb.api?sstr=433",86400),
+    "heliophysics-catalog": ("https://cdaweb.gsfc.nasa.gov/hapi/catalog",86400),
+    "solar-imagery": ("https://api.helioviewer.org/v2/getDataSources/",86400),
+    "lunar-catalog": ("https://images-api.nasa.gov/search?q=lunar%20reconnaissance%20orbiter&media_type=image&page_size=3",86400),
+    "mars-catalog": ("https://images-api.nasa.gov/search?q=mars%20reconnaissance%20orbiter&media_type=image&page_size=3",86400),
+    "deep-space-catalog": ("https://images-api.nasa.gov/search?q=james%20webb&media_type=image&page_size=3",86400),
+})
 MAX_BYTES=2_000_000
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -32,6 +41,16 @@ def request_json(url):
     return json.loads(raw)
 
 def validate(name,data):
+    if name=="space-biology":
+        return isinstance(data,dict) and bool(data) and any(k in data for k in ("study","studies","OSD-48","metadata"))
+    if name=="asteroid-orbits":
+        return isinstance(data,dict) and bool(data.get("object")) and bool(data.get("orbit")) and bool(data.get("signature",{}).get("version"))
+    if name=="heliophysics-catalog":
+        return isinstance(data,dict) and isinstance(data.get("catalog"),list) and bool(data["catalog"])
+    if name=="solar-imagery":
+        return isinstance(data,dict) and any(k in data for k in ("SDO","SOHO","STEREO_A","PROBA2"))
+    if name in ("lunar-catalog","mars-catalog","deep-space-catalog"):
+        return isinstance(data,dict) and bool(data.get("collection",{}).get("items"))
     if name=="worldbank":
         return isinstance(data,list) and len(data)==2 and isinstance(data[1],list) and bool(data[1])
     if name=="wikidata":
